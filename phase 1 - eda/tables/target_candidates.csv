@@ -1,0 +1,7 @@
+file,target,non_missing_rows,frac,stations_with_>50%
+station_day,PM2.5,86410,0.8,102
+station_day,PM10,65329,0.605,89
+station_day,AQI,87025,0.806,106
+station_hour,PM2.5,1941394,0.75,102
+station_hour,PM10,1469831,0.568,89
+station_hour,AQI,2018893,0.78,106

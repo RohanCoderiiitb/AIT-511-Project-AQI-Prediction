@@ -1,0 +1,3 @@
+file,rows,cols,stations,cities,start,end,"duplicate (station,time)"
+station_day,108035,21,110,26,2015-01-01 00:00:00,2020-07-01,0
+station_hour,2589083,21,110,26,2015-01-01 01:00:00,2020-07-01,0

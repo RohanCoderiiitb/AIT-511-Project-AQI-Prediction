@@ -1,0 +1,8 @@
+AQI_Bucket,frac,count
+Good,0.051,5510
+Satisfactory,0.219,23636
+Moderate,0.272,29417
+Poor,0.106,11493
+Very Poor,0.109,11762
+Severe,0.048,5207
+,0.194,21010
