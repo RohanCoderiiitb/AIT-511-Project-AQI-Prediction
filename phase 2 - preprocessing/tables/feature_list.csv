@@ -1,0 +1,94 @@
+feature,group
+miss_PM2.5,missing flags
+miss_PM10,missing flags
+miss_NO,missing flags
+miss_NO2,missing flags
+miss_NOx,missing flags
+miss_NH3,missing flags
+miss_CO,missing flags
+miss_SO2,missing flags
+miss_O3,missing flags
+miss_Benzene,missing flags
+miss_Toluene,missing flags
+is_capped_pm25,fault flags
+is_capped_pm10,fault flags
+pm25_lag0,PM2.5 lags
+pm25_lag1,PM2.5 lags
+pm25_lag2,PM2.5 lags
+pm25_lag3,PM2.5 lags
+pm25_lag6,PM2.5 lags
+pm25_lag12,PM2.5 lags
+pm25_lag24,PM2.5 lags
+pm25_lag48,PM2.5 lags
+pm25_lag72,PM2.5 lags
+pm25_lag168,PM2.5 lags
+pm25_mean6h,PM2.5 rolling
+pm25_mean24h,PM2.5 rolling
+pm25_mean72h,PM2.5 rolling
+pm25_mean168h,PM2.5 rolling
+pm25_std24h,PM2.5 rolling
+pm25_max24h,PM2.5 rolling
+pm25_min24h,PM2.5 rolling
+pm25_diff1h,PM2.5 change
+pm25_diff3h,PM2.5 change
+pm25_diff24h,PM2.5 change
+pm10_now,other pollutants
+no_now,other pollutants
+no2_now,other pollutants
+nox_now,other pollutants
+nh3_now,other pollutants
+co_now,other pollutants
+so2_now,other pollutants
+o3_now,other pollutants
+benzene_now,other pollutants
+toluene_now,other pollutants
+pm10_lag24,other pollutants
+no2_lag24,other pollutants
+co_lag24,other pollutants
+pm10_mean24h,other pollutants
+no2_mean24h,other pollutants
+co_mean24h,other pollutants
+so2_mean24h,other pollutants
+o3_mean24h,other pollutants
+wx_t2m,"weather (observed, up to t)"
+wx_rh2m,"weather (observed, up to t)"
+wx_qv2m,"weather (observed, up to t)"
+wx_t2mdew,"weather (observed, up to t)"
+wx_ws2m,"weather (observed, up to t)"
+wx_ws10m,"weather (observed, up to t)"
+wx_wd_sin,"weather (observed, up to t)"
+wx_wd_cos,"weather (observed, up to t)"
+wx_prectotcorr,"weather (observed, up to t)"
+wx_ps,"weather (observed, up to t)"
+wx_allsky_sfc_sw_dwn,"weather (observed, up to t)"
+wx_cloud_amt,"weather (observed, up to t)"
+wx_rain_24h,"weather (observed, up to t)"
+wx_ws10_mean24h,"weather (observed, up to t)"
+wx_rh_mean24h,"weather (observed, up to t)"
+wx_t2m_change24h,"weather (observed, up to t)"
+wx_ps_change24h,"weather (observed, up to t)"
+fire_cnt_100km_24h,fires (past 24-72 h)
+fire_cnt_100km_72h,fires (past 24-72 h)
+fire_frp_100km_24h,fires (past 24-72 h)
+fire_cnt_300km_24h,fires (past 24-72 h)
+fire_cnt_300km_72h,fires (past 24-72 h)
+fire_frp_300km_24h,fires (past 24-72 h)
+hour_sin,calendar (target time)
+hour_cos,calendar (target time)
+doy_sin,calendar (target time)
+doy_cos,calendar (target time)
+month,calendar (target time)
+dayofweek,calendar (target time)
+is_weekend,calendar (target time)
+season,calendar (target time)
+days_from_diwali,festivals (target date)
+is_diwali_window,festivals (target date)
+days_from_dussehra,festivals (target date)
+is_dussehra_window,festivals (target date)
+days_from_holi,festivals (target date)
+is_holi_window,festivals (target date)
+is_newyear,festivals (target date)
+station_code,location
+city_code,location
+lat,location
+lon,location

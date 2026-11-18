@@ -1,0 +1,5 @@
+comparison,value
+overall median PM10 (PM2.5 present),119.55000305175781
+overall median PM10 (PM2.5 missing),79.83000183105469
+within station-year: median of (missing - present),-29.155000686645508
+within station-year: share where missing is lower,0.6964980544747081

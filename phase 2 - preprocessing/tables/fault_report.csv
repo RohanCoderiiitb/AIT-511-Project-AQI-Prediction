@@ -1,0 +1,20 @@
+pollutant,rule,values_affected,pct_of_present
+NOx,zero -> NaN,117924,5.62
+CO,zero -> NaN,181502,8.685
+Benzene,zero -> NaN,392342,22.711
+Toluene,zero -> NaN,312987,20.236
+PM2.5,"at ceiling (kept, flagged)",182,0.009
+PM10,"at ceiling (kept, flagged)",189,0.013
+PM2.5,frozen run -> NaN,9167,0.472
+PM10,frozen run -> NaN,5433,0.37
+NO,frozen run -> NaN,3491,0.172
+NO2,frozen run -> NaN,5635,0.274
+NOx,frozen run -> NaN,26271,1.327
+NH3,frozen run -> NaN,3022,0.223
+CO,frozen run -> NaN,7996,0.419
+SO2,frozen run -> NaN,4040,0.219
+O3,frozen run -> NaN,4428,0.238
+Benzene,frozen run -> NaN,40581,3.039
+Toluene,frozen run -> NaN,23417,1.898
+PM2.5,unconfirmed spike -> NaN,2355,0.122
+PM10,unconfirmed spike -> NaN,810,0.055

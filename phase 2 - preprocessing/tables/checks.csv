@@ -1,0 +1,8 @@
+check,passed
+target = cleaned PM2.5 at t+24h (50k sampled rows),True
+pm25_lag0 = measured PM2.5 at t,True
+"max |corr(feature, y)| on val < 0.9 (pm25_lag0 = 0.750)",True
+Delhi temperature peaks at 13:00 IST (expected 13-16),True
+train < val < test with >= 24h gaps,True
+no NaN in features,True
+rows >= 100k (1916267) and features >= 50 (93),True
