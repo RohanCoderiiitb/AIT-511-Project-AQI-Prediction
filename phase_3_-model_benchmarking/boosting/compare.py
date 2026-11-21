@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parent
+PROJECT = HERE.parent.parent
 RESULTS = HERE / "results"
 
 COLS = ["MAE", "RMSE", "R2", "MAE_top10pct", "skill_vs_persistence",

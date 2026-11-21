@@ -28,7 +28,7 @@ from sklearn.tree import DecisionTreeRegressor
 # Keep these IDENTICAL in all five boosting files so the benchmark stays fair
 # (only exception: TUNE_TRAIN_ROWS is smaller here because AdaBoost is slow).
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parent
+PROJECT = HERE.parent.parent
 FEATURES_FILE = Path(os.environ.get(
     "FEATURES_FILE", PROJECT / "phase 2 - preprocessing" / "data" / "features.parquet"))
 RESULTS = HERE / "results"

@@ -26,7 +26,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 # =================================================================== settings shared by all boosting scripts
 # Keep these IDENTICAL in all five boosting files so the benchmark stays fair.
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parent
+PROJECT = HERE.parent.parent
 FEATURES_FILE = Path(os.environ.get(
     "FEATURES_FILE", PROJECT / "phase 2 - preprocessing" / "data" / "features.parquet"))
 RESULTS = HERE / "results"
@@ -296,6 +296,18 @@ def save_metadata(name, features, best_params, n_trees, **extra):
     (RESULTS / name / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))
 
 
+def save_learning_curve(name, val_curve, n_trees):
+    """Val error after each tree of the 2015-18 model -> results/<name>/learning_curve.csv (for plots.py).
+
+    The error is in the units the model learns in: µg/m³, or log units if USE_LOG_TARGET is True.
+    """
+    out = RESULTS / name
+    out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"trees": np.arange(1, len(val_curve) + 1), "val_MAE": np.asarray(val_curve, dtype=float),
+                  "chosen": np.arange(1, len(val_curve) + 1) == n_trees,
+                  "log_units": USE_LOG_TARGET}).to_csv(out / "learning_curve.csv", index=False)
+
+
 def load_model(name):
     """Load a saved final model and its metadata.   model, meta = load_model("XGBoost")"""
     out = RESULTS / name
@@ -376,13 +388,10 @@ def predict(model, X):
 
 
 def best_tree_count(model, X_val, y_val):
-    """Val MAE after every tree; return the tree count with the lowest MAE (our early stopping)."""
-    best_mae, best_n = float("inf"), 1
-    for n, p in enumerate(model.staged_predict(to_lib(X_val)), start=1):
-        m = mae(y_val, decode_prediction(p))
-        if m < best_mae:
-            best_mae, best_n = m, n
-    return best_n, best_mae
+    """Val MAE after every tree; return the best tree count, its MAE and the whole curve."""
+    curve = [mae(y_val, decode_prediction(p)) for p in model.staged_predict(to_lib(X_val))]
+    best_n = int(np.argmin(curve)) + 1
+    return best_n, curve[best_n - 1], curve
 
 
 def main(n_trials):
@@ -399,14 +408,15 @@ def main(n_trials):
 
     def trial(params):
         m = fit(make_model(params), X_ts, y_ts)
-        n, score = best_tree_count(m, X_vs, y_vs)
+        n, score, _ = best_tree_count(m, X_vs, y_vs)
         return score, {"trees": n}
 
     best_params, _, log = random_search(NAME, SEARCH_SPACE, n_trials, trial)
 
     # 3. TRAIN on all of train: first find the best tree count on val, then fit exactly that many
     long_model = fit(make_model(best_params), X_tr, y_tr)
-    n_trees, _ = best_tree_count(long_model, X_va, y_va)
+    n_trees, _, curve = best_tree_count(long_model, X_va, y_va)
+    save_learning_curve(NAME, curve, n_trees)
     del long_model
     with Timer() as t_train:
         model = fit(make_model(best_params, n_trees), X_tr, y_tr)

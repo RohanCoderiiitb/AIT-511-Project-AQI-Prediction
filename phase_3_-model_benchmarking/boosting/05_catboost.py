@@ -22,7 +22,7 @@ from catboost import CatBoostRegressor
 # =================================================================== settings shared by all boosting scripts
 # Keep these IDENTICAL in all five boosting files so the benchmark stays fair.
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parent
+PROJECT = HERE.parent.parent
 FEATURES_FILE = Path(os.environ.get(
     "FEATURES_FILE", PROJECT / "phase 2 - preprocessing" / "data" / "features.parquet"))
 RESULTS = HERE / "results"
@@ -292,6 +292,18 @@ def save_metadata(name, features, best_params, n_trees, **extra):
     (RESULTS / name / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))
 
 
+def save_learning_curve(name, val_curve, n_trees):
+    """Val error after each tree of the 2015-18 model -> results/<name>/learning_curve.csv (for plots.py).
+
+    The error is in the units the model learns in: µg/m³, or log units if USE_LOG_TARGET is True.
+    """
+    out = RESULTS / name
+    out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"trees": np.arange(1, len(val_curve) + 1), "val_MAE": np.asarray(val_curve, dtype=float),
+                  "chosen": np.arange(1, len(val_curve) + 1) == n_trees,
+                  "log_units": USE_LOG_TARGET}).to_csv(out / "learning_curve.csv", index=False)
+
+
 def load_model(name):
     """Load a saved final model and its metadata.   model, meta = load_model("XGBoost")"""
     out = RESULTS / name
@@ -406,6 +418,7 @@ def main(n_trials):
     with Timer() as t_train:
         model = fit(make_model(best_params), X_tr, y_tr, X_va, y_va)
     n_trees = n_trees_of(model)
+    save_learning_curve(NAME, model.get_evals_result()["validation"]["MAE"], n_trees)
     print(f"\n[{NAME}] trained on {len(y_tr):,} rows in {t_train.seconds:.0f}s, {n_trees} trees")
 
     # 4. VALIDATE

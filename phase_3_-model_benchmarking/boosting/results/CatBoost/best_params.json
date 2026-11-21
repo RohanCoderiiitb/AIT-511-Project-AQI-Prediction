@@ -1,0 +1,8 @@
+{
+  "learning_rate": 0.044538373392697866,
+  "depth": 8,
+  "l2_leaf_reg": 7.145788820730703,
+  "subsample": 0.624015736579895,
+  "random_strength": 0.37078910410502086,
+  "border_count": 128
+}
