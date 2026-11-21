@@ -1,0 +1,32 @@
+torch 2.15.0+cpu | device for metrics: cpu | CUDA for boosting: False
+train:   841,996 rows   2015-01-08 -> 2018-12-31
+val  :   678,713 rows   2019-01-02 -> 2019-12-31
+test :   391,681 rows   2020-01-02 -> 2020-06-30
+features: 93
+
+[RandomForest] tuning: 10 random trials
+  trial  0  val MAE  28.672  ( 40.2s)  <- best so far
+  trial  1  val MAE  28.410  ( 39.5s)  <- best so far
+  trial  2  val MAE  28.239  ( 43.6s)  <- best so far
+  trial  3  val MAE  28.762  ( 10.0s)
+  trial  4  val MAE  28.674  ( 11.6s)
+  trial  5  val MAE  28.376  ( 44.0s)
+  trial  6  val MAE  28.341  ( 42.5s)
+  trial  7  val MAE  28.576  (  8.8s)
+  trial  8  val MAE  28.361  ( 65.1s)
+  trial  9  val MAE  28.757  ( 25.4s)
+[RandomForest] best params: {'max_depth': 20, 'min_samples_leaf': 29, 'max_features': 0.33, 'max_samples': 0.3780738949775696}  {'trees': 60}
+
+[RandomForest] growing the forest on 841,996 train rows
+    25 trees  val MAE  28.049  (    97s so far)
+    50 trees  val MAE  27.970  (   194s so far)
+   100 trees  val MAE  27.910  (   386s so far)
+   150 trees  val MAE  27.902  (   589s so far)
+   200 trees  val MAE  27.891  (   783s so far)
+[RandomForest] chosen: 100 trees (train time for those: 386s)
+
+[RandomForest] results (saved to trees_and_pca/results/RandomForest)
+split    MAE   RMSE    R2  MAE_top10pct  skill_vs_persistence  warn_F1  PR_AUC
+train 24.805 45.937 0.766        76.243                 0.286    0.849   0.927
+  val 27.910 50.439 0.649        89.343                 0.124    0.781   0.849
+ test 20.114 31.887 0.645        51.226                 0.123    0.709   0.772
