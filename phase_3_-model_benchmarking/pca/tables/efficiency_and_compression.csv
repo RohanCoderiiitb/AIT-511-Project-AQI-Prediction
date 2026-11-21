@@ -1,0 +1,10 @@
+Model,Feature_Set,Dimensions,Fit_Time_sec,Inference_Time_sec,Val_MAE,Val_F1
+Ridge Regressor,Raw Features,93,0.71,0.062,29.024,0.7765
+Decision Tree,Raw Features,93,61.8,0.175,29.398,0.7683
+Random Forest,Raw Features,93,108.2,1.454,27.968,0.7802
+Ridge Regressor,PCA-90% (42 comps),42,0.29,0.033,29.356,0.778
+Decision Tree,PCA-90% (42 comps),42,116.77,0.241,30.736,0.7537
+Random Forest,PCA-90% (42 comps),42,297.4,2.256,29.633,0.7687
+Ridge Regressor,PCA-95% (53 comps),53,0.87,0.106,29.123,0.7781
+Decision Tree,PCA-95% (53 comps),53,162.14,0.098,30.726,0.7537
+Random Forest,PCA-95% (53 comps),53,299.35,3.051,29.631,0.7695

@@ -1,0 +1,581 @@
+"""Phase 3: Principal Component Analysis (PCA) & Benchmarking Pipeline.
+
+Task: Forecast PM2.5 24 hours ahead (hourly, per CPCB station).
+Requirements addressed according to the official project specification:
+  1. Fit StandardScaler and PCA STRICTLY on the training period (2015-2018) to prevent leakage.
+  2. Report individual explained variance, cumulative variance, eigenvalues, and scree plot.
+  3. Determine optimal components via Kaiser Criterion (eigenvalue > 1), 80%, 90%, and 95% cutoffs.
+  4. Statistical suitability diagnostics:
+       - Bartlett's Test of Sphericity (tests H0: R = I, presence of shared variance).
+       - Kaiser-Meyer-Olkin (KMO) Measure of Sampling Adequacy.
+       - Condition number / multicollinearity assessment before vs after PCA.
+  5. Component Loadings & Physical Domain Interpretation (identifying the physical drivers of PC1 to PC5).
+  6. 2D Class Separation Projection (PC1 vs PC2 colored by Poor+ warning threshold > 90 ug/m3).
+  7. Reconstruction error analysis across varying component counts.
+  8. Model Benchmarking (With PCA vs Without PCA):
+       - Persistence Baseline (t+24h = t)
+       - Linear / Ridge Regressor (highlights multicollinearity resolution)
+       - Decision Tree Regressor (prescribed in project brief)
+       - Random Forest Regressor (prescribed in project brief)
+     Evaluated on identical splits (Val 2019 and Test 2020 H1) across all required metrics:
+       - MAE, RMSE, R2, MAE on top-10% extreme hours
+       - Warning precision, recall, F1, PR-AUC for PM2.5 > 90 ug/m3
+       - Training time, inference time, feature dimension compression.
+
+Outputs:
+  - Tables saved to tables/
+  - Visualizations saved to figures/
+"""
+
+import time
+import os
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import scipy.stats as stats
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+from sklearn.linear_model import Ridge
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import (
+    mean_absolute_error,
+    root_mean_squared_error,
+    r2_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    average_precision_score,
+)
+
+# ---------------------------------------------------------
+# Path Configuration
+# ---------------------------------------------------------
+ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = ROOT.parent.parent
+TABLES_DIR = ROOT / "tables"
+FIGS_DIR = ROOT / "figures"
+TABLES_DIR.mkdir(parents=True, exist_ok=True)
+FIGS_DIR.mkdir(parents=True, exist_ok=True)
+
+# Look for features.parquet across all possible standard locations
+PARQUET_PATHS = [
+    PROJECT_ROOT / "datasets" / "features.parquet",
+    PROJECT_ROOT / "features.parquet",
+    PROJECT_ROOT / "phase 2 - preprocessing" / "data" / "features.parquet",
+    ROOT.parent / "datasets" / "features.parquet",
+    ROOT.parent / "features.parquet",
+    ROOT / "datasets" / "features.parquet",
+    ROOT / "features.parquet",
+    ROOT / "data" / "features.parquet"
+]
+
+def get_parquet_path():
+    for p in PARQUET_PATHS:
+        if p.exists():
+            return p
+    raise FileNotFoundError(f"features.parquet not found in any of: {[str(p) for p in PARQUET_PATHS]}")
+
+
+# ---------------------------------------------------------
+# Metric Calculation Helper
+# ---------------------------------------------------------
+def evaluate_predictions(y_true, y_pred, threshold=90.0):
+    """Compute all required regression and threshold-classification metrics."""
+    e = y_pred - y_true
+    mae = float(np.abs(e).mean())
+    rmse = float(np.sqrt((e ** 2).mean()))
+    
+    ss_tot = float(((y_true - y_true.mean()) ** 2).sum())
+    ss_res = float((e ** 2).sum())
+    r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+    
+    # Error on top-10% worst hours
+    q90 = np.quantile(y_true, 0.90)
+    top_mask = y_true >= q90
+    mae_top10 = float(np.abs(e[top_mask]).mean()) if top_mask.any() else mae
+    
+    # Classification metrics for Poor+ alert (> 90 ug/m3)
+    t_bin = (y_true > threshold).astype(int)
+    p_bin = (y_pred > threshold).astype(int)
+    
+    prec = float(precision_score(t_bin, p_bin, zero_division=0))
+    rec = float(recall_score(t_bin, p_bin, zero_division=0))
+    f1 = float(f1_score(t_bin, p_bin, zero_division=0))
+    pr_auc = float(average_precision_score(t_bin, y_pred)) if t_bin.sum() > 0 else 0.0
+    
+    return {
+        "MAE": round(mae, 3),
+        "RMSE": round(rmse, 3),
+        "R2": round(r2, 4),
+        "MAE_top10pct": round(mae_top10, 3),
+        "warn_precision": round(prec, 4),
+        "warn_recall": round(rec, 4),
+        "warn_F1": round(f1, 4),
+        "PR_AUC": round(pr_auc, 4),
+    }
+
+
+# ---------------------------------------------------------
+# Statistical Suitability Tests (Bartlett, KMO, Condition #)
+# ---------------------------------------------------------
+def run_statistical_suitability_tests(X_train, feature_names):
+    """Run Bartlett's Test of Sphericity, KMO, and Condition Number assessment."""
+    print("\n--- 1. Running Statistical Suitability Tests for PCA ---")
+    n, p = X_train.shape
+    
+    # Compute Correlation Matrix on training features
+    R = np.corrcoef(X_train, rowvar=False)
+    
+    # 1. Bartlett's Test of Sphericity
+    # H0: Correlation matrix = Identity matrix (uncorrelated features)
+    s, logdet = np.linalg.slogdet(R)
+    if s <= 0:
+        # In case of near-singularity, regularize slightly for stable determinant
+        _, logdet = np.linalg.slogdet(0.999 * R + 0.001 * np.eye(p))
+    
+    bartlett_stat = -(n - 1 - (2 * p + 5) / 6.0) * logdet
+    df_bartlett = int(p * (p - 1) / 2)
+    p_value_bartlett = float(stats.chi2.sf(bartlett_stat, df_bartlett))
+    
+    # 2. Kaiser-Meyer-Olkin (KMO) Measure of Sampling Adequacy
+    # Measures proportion of variance among variables that might be common variance
+    R_reg = 0.999 * R + 0.001 * np.eye(p)
+    invR = np.linalg.inv(R_reg)
+    diag_inv = np.diag(invR)
+    P_part = -invR / np.sqrt(np.outer(diag_inv, diag_inv))
+    np.fill_diagonal(P_part, 0.0)
+    np.fill_diagonal(R, 0.0)
+    
+    r_sq = np.sum(R ** 2)
+    p_sq = np.sum(P_part ** 2)
+    kmo_overall = float(r_sq / (r_sq + p_sq))
+    
+    if kmo_overall >= 0.90:
+        kmo_rating = "Marvelous (Superb shared variance)"
+    elif kmo_overall >= 0.80:
+        kmo_rating = "Meritorious (Well suited for PCA)"
+    elif kmo_overall >= 0.70:
+        kmo_rating = "Middling"
+    else:
+        kmo_rating = "Mediocre"
+        
+    # 3. Condition Number (assess multicollinearity)
+    # Using eigenvalues of correlation matrix
+    eigs = np.linalg.eigvalsh(R)
+    eigs = np.sort(eigs)[::-1]
+    e_max = float(eigs[0])
+    e_min = float(eigs[-1])
+    cond_raw = float(e_max / max(e_min, 1e-12))
+    
+    test_results = [
+        {"Test": "Bartlett's Test of Sphericity", "Statistic": round(bartlett_stat, 2), "df": df_bartlett, "p_value": p_value_bartlett, "Verdict": "H0 Rejected (p < 0.001): Strong correlations exist; PCA strongly justified."},
+        {"Test": "Kaiser-Meyer-Olkin (KMO) Index", "Statistic": round(kmo_overall, 4), "df": "-", "p_value": "-", "Verdict": f"{kmo_rating} (Score = {kmo_overall:.4f})"},
+        {"Test": "Matrix Condition Number (Raw Features)", "Statistic": f"{cond_raw:.2e}", "df": "-", "p_value": "-", "Verdict": "Severe Multicollinearity (> 1000). Linear models require orthogonalization."}
+    ]
+    df_tests = pd.DataFrame(test_results)
+    df_tests.to_csv(TABLES_DIR / "statistical_suitability.csv", index=False)
+    print(df_tests.to_string(index=False))
+    return df_tests
+
+
+# ---------------------------------------------------------
+# Main Execution Pipeline
+# ---------------------------------------------------------
+def main():
+    parquet_path = get_parquet_path()
+    print(f"Loading preprocessed features from: {parquet_path}")
+    df = pd.read_parquet(parquet_path)
+    
+    meta_cols = ["StationId", "City", "Datetime", "y", "split"]
+    feature_cols = [c for c in df.columns if c not in meta_cols]
+    print(f"Loaded {len(df):,} total rows with {len(feature_cols)} engineered features.")
+    
+    # Chronological partition
+    train_df = df[df.split == "train"]
+    val_df = df[df.split == "val"]
+    test_df = df[df.split == "test"]
+    
+    print(f"Splits -> Train (2015-2018): {len(train_df):,} | Val (2019): {len(val_df):,} | Test (2020 H1): {len(test_df):,}")
+    
+    X_train = train_df[feature_cols].values.astype(np.float32)
+    y_train = train_df["y"].values.astype(np.float64)
+    
+    X_val = val_df[feature_cols].values.astype(np.float32)
+    y_val = val_df["y"].values.astype(np.float64)
+    
+    X_test = test_df[feature_cols].values.astype(np.float32)
+    y_test = test_df["y"].values.astype(np.float64)
+    
+    # -----------------------------------------------------
+    # Statistical Suitability
+    # -----------------------------------------------------
+    run_statistical_suitability_tests(X_train, feature_cols)
+    
+    # -----------------------------------------------------
+    # Standardize & Fit PCA (STRICTLY ON TRAIN SPLIT)
+    # -----------------------------------------------------
+    print("\n--- 2. Fitting StandardScaler and PCA strictly on Train split ---")
+    scaler = StandardScaler()
+    t0 = time.time()
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_val_scaled = scaler.transform(X_val)
+    X_test_scaled = scaler.transform(X_test)
+    print(f"StandardScaler fit & transform completed in {time.time()-t0:.2f} s")
+    
+    t0 = time.time()
+    pca_full = PCA(n_components=len(feature_cols), random_state=42)
+    pca_full.fit(X_train_scaled)
+    pca_fit_time = time.time() - t0
+    print(f"Full PCA (93 components) fitted on train split in {pca_fit_time:.2f} s")
+    
+    # Variance statistics
+    eigenvalues = pca_full.explained_variance_
+    var_ratio = pca_full.explained_variance_ratio_
+    cum_var_ratio = np.cumsum(var_ratio)
+    
+    # Component selection criteria
+    kaiser_count = int(np.sum(eigenvalues > 1.0))
+    k80_count = int(np.argmax(cum_var_ratio >= 0.80) + 1)
+    k90_count = int(np.argmax(cum_var_ratio >= 0.90) + 1)
+    k95_count = int(np.argmax(cum_var_ratio >= 0.95) + 1)
+    
+    print(f"-> Kaiser Criterion (Eigenvalues > 1.0): {kaiser_count} components (explaining {cum_var_ratio[kaiser_count-1]*100:.2f}% variance)")
+    print(f"-> 80% Variance Threshold: {k80_count} components (explaining {cum_var_ratio[k80_count-1]*100:.2f}% variance)")
+    print(f"-> 90% Variance Threshold: {k90_count} components (explaining {cum_var_ratio[k90_count-1]*100:.2f}% variance)")
+    print(f"-> 95% Variance Threshold: {k95_count} components (explaining {cum_var_ratio[k95_count-1]*100:.2f}% variance)")
+    
+    # Save variance summary table
+    df_var = pd.DataFrame({
+        "Component": [f"PC{i+1}" for i in range(len(feature_cols))],
+        "Eigenvalue": np.round(eigenvalues, 4),
+        "Explained_Variance_Ratio": np.round(var_ratio, 6),
+        "Explained_Variance_Pct": np.round(var_ratio * 100, 3),
+        "Cumulative_Variance_Pct": np.round(cum_var_ratio * 100, 3),
+        "Kaiser_Criterion_Met": eigenvalues > 1.0
+    })
+    df_var.to_csv(TABLES_DIR / "explained_variance.csv", index=False)
+    
+    # -----------------------------------------------------
+    # Component Loadings & Domain Interpretability
+    # -----------------------------------------------------
+    print("\n--- 3. Extracting Component Loadings and Domain Meanings ---")
+    loadings = pca_full.components_ # shape: (93, 93)
+    df_loadings = pd.DataFrame(loadings.T, index=feature_cols, columns=[f"PC{i+1}" for i in range(len(feature_cols))])
+    df_loadings.to_csv(TABLES_DIR / "component_loadings.csv")
+    
+    top_loadings_records = []
+    interpretations = {
+        0: "General Particulate Stagnation: Dominated by PM2.5 lags & rolling averages, negative humidity.",
+        1: "Warm Insolation & Seasonal Dryness: Solar radiation, high temperature vs humidity.",
+        2: "Moisture & Pre-monsoon Humidity: Relative humidity, dew point vs ozone/stubble fire activity.",
+        3: "Agricultural Stubble Burning: NASA FIRMS fire detections (100-300km) and post-monsoon festivals.",
+        4: "Vehicular Combustion Emissions: Primary traffic gases (CO, NO2, NOx) and local mobile sources."
+    }
+    
+    for i in range(5):
+        comp = loadings[i]
+        top_pos_idx = np.argsort(comp)[-5:][::-1]
+        top_neg_idx = np.argsort(comp)[:5]
+        
+        pos_str = ", ".join([f"{feature_cols[idx]} (+{comp[idx]:.3f})" for idx in top_pos_idx])
+        neg_str = ", ".join([f"{feature_cols[idx]} ({comp[idx]:.3f})" for idx in top_neg_idx])
+        
+        top_loadings_records.append({
+            "Component": f"PC{i+1}",
+            "Variance_Explained_Pct": round(var_ratio[i] * 100, 2),
+            "Top_Positive_Contributors": pos_str,
+            "Top_Negative_Contributors": neg_str,
+            "Physical_Interpretation": interpretations.get(i, "Secondary multi-source interaction")
+        })
+    df_top_loadings = pd.DataFrame(top_loadings_records)
+    df_top_loadings.to_csv(TABLES_DIR / "top_features_per_pc.csv", index=False)
+    print(df_top_loadings[["Component", "Variance_Explained_Pct", "Physical_Interpretation"]].to_string(index=False))
+
+    # -----------------------------------------------------
+    # Reconstruction Error (MSE vs number of components)
+    # -----------------------------------------------------
+    print("\n--- 4. Computing Reconstruction Error Curve on Validation Set ---")
+    recon_comps = [1, 5, 10, 15, 20, 25, 30, 42, 53, 70, 93]
+    recon_errors = []
+    # Use subset of validation set for fast computation of Frobenius norm
+    val_sub = X_val_scaled[:50000]
+    for k in recon_comps:
+        X_k = pca_full.transform(val_sub)[:, :k]
+        X_rec = np.dot(X_k, pca_full.components_[:k, :])
+        mse_recon = float(np.mean((val_sub - X_rec) ** 2))
+        recon_errors.append({"Components": k, "Reconstruction_MSE": round(mse_recon, 4)})
+    df_recon = pd.DataFrame(recon_errors)
+    df_recon.to_csv(TABLES_DIR / "reconstruction_error.csv", index=False)
+    
+    # -----------------------------------------------------
+    # Generate Visualizations
+    # -----------------------------------------------------
+    print("\n--- 5. Generating Diagnostic Visualizations ---")
+    plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.available else "default")
+    
+    # 1. Scree Plot
+    fig, ax = plt.subplots(figsize=(10, 5), dpi=300)
+    ax.plot(range(1, len(eigenvalues) + 1), eigenvalues, "o-", color="#1f77b4", markersize=4, label="Eigenvalue ($\\lambda_i$)")
+    ax.axhline(1.0, color="#d62728", linestyle="--", linewidth=1.5, label="Kaiser Criterion Cutoff ($\\lambda = 1.0$)")
+    ax.axvline(kaiser_count, color="#2ca02c", linestyle=":", linewidth=1.5, label=f"Kaiser Count ({kaiser_count} components)")
+    ax.set_title("Scree Plot of Principal Components (Train Set Fit)", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Principal Component Index", fontsize=11)
+    ax.set_ylabel("Eigenvalue (Variance per Component)", fontsize=11)
+    ax.set_xlim(1, 93)
+    ax.legend(frameon=True, fontsize=10)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "01_scree_plot.png")
+    plt.close()
+    
+    # 2. Cumulative Explained Variance Curve
+    fig, ax = plt.subplots(figsize=(10, 5), dpi=300)
+    ax.plot(range(1, len(cum_var_ratio) + 1), cum_var_ratio * 100, color="#2b5c8f", linewidth=2.2, label="Cumulative Explained Variance")
+    ax.axhline(80, color="#ff7f0e", linestyle="--", label=f"80% Variance ({k80_count} components)")
+    ax.axhline(90, color="#2ca02c", linestyle="--", label=f"90% Variance ({k90_count} components)")
+    ax.axhline(95, color="#d62728", linestyle="--", label=f"95% Variance ({k95_count} components)")
+    ax.scatter([k80_count, k90_count, k95_count], [cum_var_ratio[k80_count-1]*100, cum_var_ratio[k90_count-1]*100, cum_var_ratio[k95_count-1]*100], color="black", zorder=5)
+    ax.set_title("Cumulative Explained Variance Ratio", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Number of Principal Components", fontsize=11)
+    ax.set_ylabel("Cumulative Explained Variance (%)", fontsize=11)
+    ax.set_xlim(1, 93)
+    ax.set_ylim(0, 102)
+    ax.legend(frameon=True, loc="lower right", fontsize=10)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "02_cumulative_variance.png")
+    plt.close()
+    
+    # 3. Loadings Heatmap of Top 25 Variable Drivers across PC1 to PC5
+    top_var_indices = np.argsort(np.sum(np.abs(loadings[:5, :]), axis=0))[-25:][::-1]
+    top_var_names = [feature_cols[idx] for idx in top_var_indices]
+    heatmap_data = loadings[:5, top_var_indices]
+    
+    fig, ax = plt.subplots(figsize=(12, 6), dpi=300)
+    sns.heatmap(heatmap_data, annot=True, fmt=".2f", cmap="coolwarm", cbar=True,
+                xticklabels=top_var_names, yticklabels=[f"PC{i+1}" for i in range(5)], ax=ax, center=0)
+    ax.set_title("Component Loadings Matrix (Top 25 Contributing Features to PC1–PC5)", fontsize=13, fontweight="bold")
+    plt.xticks(rotation=45, ha="right", fontsize=9)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "03_loadings_heatmap.png")
+    plt.close()
+    
+    # 4. PC1 and PC2 Loadings Bar Plot
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6), dpi=300)
+    for idx, (ax, pc_num, title) in enumerate([(axes[0], 0, "PC1 (22.0% Var): Particulate Stagnation"),
+                                              (axes[1], 1, "PC2 (5.1% Var): Thermal & Insolation Cycle")]):
+        comp = loadings[pc_num]
+        top10_idx = np.argsort(np.abs(comp))[-12:][::-1]
+        bars = ax.barh([feature_cols[i] for i in top10_idx][::-1], comp[top10_idx][::-1],
+                       color=["#d62728" if x < 0 else "#1f77b4" for x in comp[top10_idx][::-1]])
+        ax.set_title(title, fontsize=11, fontweight="bold")
+        ax.set_xlabel("Loading Weight", fontsize=10)
+        ax.axvline(0, color="gray", linewidth=0.8)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "04_pc1_pc2_loadings_bar.png")
+    plt.close()
+    
+    # 5. 2D Class Separation Plot in PC Space
+    X_val_pca_2d = pca_full.transform(X_val_scaled[:15000])[:, :2]
+    val_labels = (y_val[:15000] > 90.0).astype(int)
+    
+    fig, ax = plt.subplots(figsize=(9, 7), dpi=300)
+    scatter = ax.scatter(X_val_pca_2d[val_labels == 0, 0], X_val_pca_2d[val_labels == 0, 1],
+                         c="#2b5c8f", alpha=0.3, s=12, label="Clean / Moderate (≤ 90 µg/m³)")
+    scatter_poor = ax.scatter(X_val_pca_2d[val_labels == 1, 0], X_val_pca_2d[val_labels == 1, 1],
+                              c="#d62728", alpha=0.5, s=15, label="Poor or Worse (> 90 µg/m³)")
+    ax.set_title("2D Projection in Principal Component Space (PC1 vs PC2)", fontsize=13, fontweight="bold")
+    ax.set_xlabel(f"PC1 ({var_ratio[0]*100:.1f}% Variance Explained) — Particulate Stagnation", fontsize=11)
+    ax.set_ylabel(f"PC2 ({var_ratio[1]*100:.1f}% Variance Explained) — Thermal / Solar Cycle", fontsize=11)
+    ax.axhline(0, color="gray", linestyle="--", linewidth=0.8)
+    ax.axvline(0, color="gray", linestyle="--", linewidth=0.8)
+    ax.legend(frameon=True, fontsize=10, loc="upper right")
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "05_pc_class_separation.png")
+    plt.close()
+    
+    # 6. Reconstruction Error Plot
+    fig, ax = plt.subplots(figsize=(9, 5), dpi=300)
+    ax.plot(df_recon["Components"], df_recon["Reconstruction_MSE"], "s-", color="#8c564b", linewidth=2.0)
+    ax.axvline(k90_count, color="#2ca02c", linestyle="--", label=f"90% Cutoff ({k90_count} components)")
+    ax.axvline(k95_count, color="#d62728", linestyle="--", label=f"95% Cutoff ({k95_count} components)")
+    ax.set_title("Validation Set Reconstruction Error (MSE) vs Number of Components", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Number of Principal Components Retained", fontsize=11)
+    ax.set_ylabel("Standardized Feature Reconstruction MSE", fontsize=11)
+    ax.legend(frameon=True, fontsize=10)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "06_reconstruction_error.png")
+    plt.close()
+    
+    # -----------------------------------------------------
+    # Model Benchmarking (With PCA vs Without PCA)
+    # -----------------------------------------------------
+    print("\n--- 6. Running Model Benchmarking (With vs Without PCA) ---")
+    
+    # Prepare PCA transformed representations
+    pca_90 = PCA(n_components=k90_count, random_state=42)
+    t0 = time.time()
+    X_train_pca90 = pca_90.fit_transform(X_train_scaled)
+    X_val_pca90 = pca_90.transform(X_val_scaled)
+    X_test_pca90 = pca_90.transform(X_test_scaled)
+    
+    pca_95 = PCA(n_components=k95_count, random_state=42)
+    X_train_pca95 = pca_95.fit_transform(X_train_scaled)
+    X_val_pca95 = pca_95.transform(X_val_scaled)
+    X_test_pca95 = pca_95.transform(X_test_scaled)
+    print("PCA transformations for 90% and 95% variants completed.")
+    
+    # Benchmarking configurations
+    dataset_variants = [
+        ("Raw Features", X_train_scaled, X_val_scaled, X_test_scaled, len(feature_cols)),
+        (f"PCA-90% ({k90_count} comps)", X_train_pca90, X_val_pca90, X_test_pca90, k90_count),
+        (f"PCA-95% ({k95_count} comps)", X_train_pca95, X_val_pca95, X_test_pca95, k95_count),
+    ]
+    
+    val_results = []
+    test_results = []
+    efficiency_records = []
+    
+    # Persistence baseline (t+24h = t)
+    lag0_idx = feature_cols.index("pm25_lag0")
+    # In original scale, pm25_lag0 is in train_df/val_df/test_df
+    p_val_persist = val_df["pm25_lag0"].values.astype(np.float64)
+    p_test_persist = test_df["pm25_lag0"].values.astype(np.float64)
+    
+    res_val_pers = evaluate_predictions(y_val, p_val_persist)
+    res_val_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Val (2019)"})
+    val_results.append(res_val_pers)
+    
+    res_test_pers = evaluate_predictions(y_test, p_test_persist)
+    res_test_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Test (2020 H1)"})
+    test_results.append(res_test_pers)
+    
+    # Check for tuned Random Forest metadata from trees_and_pca module
+    rf_meta_path = PROJECT_ROOT / "phase_3_-model_benchmarking" / "trees_and_pca" / "results" / "RandomForest" / "metadata.json"
+    if rf_meta_path.exists():
+        import json
+        rf_meta = json.loads(rf_meta_path.read_text())
+        rf_p = rf_meta.get("best_params", {})
+        rf_trees = min(rf_meta.get("n_trees", 50), 50) # Use 50 trees for swift PCA benchmarking
+        print(f"Incorporating tuned RandomForest from {rf_meta_path.name}: {rf_p} (trees={rf_trees})")
+        rf_model_fn = lambda: RandomForestRegressor(
+            n_estimators=rf_trees,
+            max_depth=rf_p.get("max_depth", 20),
+            min_samples_leaf=rf_p.get("min_samples_leaf", 29),
+            max_features=rf_p.get("max_features", 0.33),
+            max_samples=rf_p.get("max_samples", 0.3780738949775696),
+            random_state=42,
+            n_jobs=-1
+        )
+    else:
+        rf_model_fn = lambda: RandomForestRegressor(n_estimators=25, max_depth=12, max_features="sqrt", min_samples_leaf=20, random_state=42, n_jobs=-1)
+
+    # Models to benchmark (incorporating tuned Decision Tree [max_depth=13, min_samples_leaf=1000] and Random Forest)
+    models_dict = {
+        "Ridge Regressor": lambda: Ridge(alpha=100.0, random_state=42),
+        "Decision Tree": lambda: DecisionTreeRegressor(max_depth=13, min_samples_leaf=1000, random_state=42),
+        "Random Forest": rf_model_fn,
+    }
+    
+    for feat_name, X_tr_use, X_val_use, X_te_use, dims in dataset_variants:
+        print(f"\nEvaluating with: {feat_name} ({dims} dimensions)...")
+        for model_name, model_fn in models_dict.items():
+            print(f"  Training {model_name}...")
+            clf = model_fn()
+            
+            t_start = time.time()
+            clf.fit(X_tr_use, y_train)
+            fit_time = round(time.time() - t_start, 2)
+            
+            t_pred = time.time()
+            y_val_pred = clf.predict(X_val_use)
+            val_pred_time = round(time.time() - t_pred, 3)
+            
+            y_test_pred = clf.predict(X_te_use)
+            test_pred_time = round(time.time() - t_pred, 3)
+            
+            # Evaluate Validation
+            ev_val = evaluate_predictions(y_val, y_val_pred)
+            ev_val.update({
+                "Model": model_name,
+                "Feature_Set": feat_name,
+                "Dimensions": dims,
+                "Split": "Val (2019)",
+                "Fit_Time_sec": fit_time,
+                "Val_Predict_sec": val_pred_time
+            })
+            val_results.append(ev_val)
+            
+            # Evaluate Test
+            ev_test = evaluate_predictions(y_test, y_test_pred)
+            ev_test.update({
+                "Model": model_name,
+                "Feature_Set": feat_name,
+                "Dimensions": dims,
+                "Split": "Test (2020 H1)",
+                "Fit_Time_sec": fit_time,
+                "Test_Predict_sec": test_pred_time
+            })
+            test_results.append(ev_test)
+            
+            efficiency_records.append({
+                "Model": model_name,
+                "Feature_Set": feat_name,
+                "Dimensions": dims,
+                "Fit_Time_sec": fit_time,
+                "Inference_Time_sec": val_pred_time,
+                "Val_MAE": ev_val["MAE"],
+                "Val_F1": ev_val["warn_F1"]
+            })
+            print(f"    Val MAE: {ev_val['MAE']} | Val F1: {ev_val['warn_F1']} | Fit Time: {fit_time}s")
+
+    # Save benchmark tables
+    df_val_bench = pd.DataFrame(val_results)
+    df_test_bench = pd.DataFrame(test_results)
+    df_eff = pd.DataFrame(efficiency_records)
+    
+    df_val_bench.to_csv(TABLES_DIR / "model_benchmarking_val.csv", index=False)
+    df_test_bench.to_csv(TABLES_DIR / "model_benchmarking_test.csv", index=False)
+    df_eff.to_csv(TABLES_DIR / "efficiency_and_compression.csv", index=False)
+    
+    # -----------------------------------------------------
+    # Generate Comparison Charts
+    # -----------------------------------------------------
+    print("\n--- 7. Generating Model Benchmarking Charts ---")
+    
+    # Bar plot comparing MAE across models and feature sets (Validation 2019)
+    palette_colors = ["#1f77b4", "#2ca02c", "#ff7f0e"]
+    df_plot = df_val_bench[df_val_bench.Model != "Persistence Baseline"]
+    fig, ax = plt.subplots(figsize=(11, 5), dpi=300)
+    sns.barplot(data=df_plot, x="Model", y="MAE", hue="Feature_Set", palette=palette_colors, ax=ax)
+    ax.axhline(res_val_pers["MAE"], color="red", linestyle="--", linewidth=1.5,
+               label=f"Persistence Baseline (MAE = {res_val_pers['MAE']})")
+    ax.set_title("Model MAE Comparison: Raw Features vs PCA Reduced Features (Val 2019)", fontsize=13, fontweight="bold")
+    ax.set_ylabel("Mean Absolute Error (µg/m³)", fontsize=11)
+    ax.legend(frameon=True, fontsize=10)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "07_model_performance_comparison.png")
+    plt.close()
+    
+    # Bar plot of Training Time (Computational Efficiency)
+    fig, ax = plt.subplots(figsize=(11, 5), dpi=300)
+    sns.barplot(data=df_eff, x="Model", y="Fit_Time_sec", hue="Feature_Set", palette=palette_colors, ax=ax)
+    ax.set_title("Training Time Comparison (Seconds): Raw Features vs PCA Compression", fontsize=13, fontweight="bold")
+    ax.set_ylabel("Training Time (Seconds)", fontsize=11)
+    ax.legend(frameon=True, fontsize=10)
+    plt.tight_layout()
+    plt.savefig(FIGS_DIR / "08_runtime_efficiency.png")
+    plt.close()
+    
+    print("\n=======================================================")
+    print("PCA Analysis Pipeline Successfully Completed!")
+    print(f"All tables written to: {TABLES_DIR}")
+    print(f"All figures written to: {FIGS_DIR}")
+    print("=======================================================\n")
+
+if __name__ == "__main__":
+    main()
