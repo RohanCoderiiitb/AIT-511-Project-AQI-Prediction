@@ -1,31 +1,4 @@
-"""Phase 3: Principal Component Analysis (PCA) & Benchmarking Pipeline.
-
-Task: Forecast PM2.5 24 hours ahead (hourly, per CPCB station).
-Requirements addressed according to the official project specification:
-  1. Fit StandardScaler and PCA STRICTLY on the training period (2015-2018) to prevent leakage.
-  2. Report individual explained variance, cumulative variance, eigenvalues, and scree plot.
-  3. Determine optimal components via Kaiser Criterion (eigenvalue > 1), 80%, 90%, and 95% cutoffs.
-  4. Statistical suitability diagnostics:
-       - Bartlett's Test of Sphericity (tests H0: R = I, presence of shared variance).
-       - Kaiser-Meyer-Olkin (KMO) Measure of Sampling Adequacy.
-       - Condition number / multicollinearity assessment before vs after PCA.
-  5. Component Loadings & Physical Domain Interpretation (identifying the physical drivers of PC1 to PC5).
-  6. 2D Class Separation Projection (PC1 vs PC2 colored by Poor+ warning threshold > 90 ug/m3).
-  7. Reconstruction error analysis across varying component counts.
-  8. Model Benchmarking (With PCA vs Without PCA):
-       - Persistence Baseline (t+24h = t)
-       - Linear / Ridge Regressor (highlights multicollinearity resolution)
-       - Decision Tree Regressor (prescribed in project brief)
-       - Random Forest Regressor (prescribed in project brief)
-     Evaluated on identical splits (Val 2019 and Test 2020 H1) across all required metrics:
-       - MAE, RMSE, R2, MAE on top-10% extreme hours
-       - Warning precision, recall, F1, PR-AUC for PM2.5 > 90 ug/m3
-       - Training time, inference time, feature dimension compression.
-
-Outputs:
-  - Tables saved to tables/
-  - Visualizations saved to figures/
-"""
+"""Phase 3: Principal Component Analysis (PCA) & Benchmarking Pipeline."""
 
 import time
 import os
@@ -42,7 +15,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 from sklearn.linear_model import Ridge
 from sklearn.tree import DecisionTreeRegressor
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestRegressor, AdaBoostRegressor
+from xgboost import XGBRegressor
 from sklearn.metrics import (
     mean_absolute_error,
     root_mean_squared_error,
@@ -454,14 +428,18 @@ def main():
     res_test_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Test (2020 H1)"})
     test_results.append(res_test_pers)
     
+    # Helper to load saved Phase 3 tuned metadata
+    import json
+    def load_meta(rel_path):
+        p = PROJECT_ROOT / rel_path
+        return json.loads(p.read_text()) if p.exists() else {}
+
     # Check for tuned Random Forest metadata from trees_and_pca module
-    rf_meta_path = PROJECT_ROOT / "phase_3_-model_benchmarking" / "trees_and_pca" / "results" / "RandomForest" / "metadata.json"
-    if rf_meta_path.exists():
-        import json
-        rf_meta = json.loads(rf_meta_path.read_text())
+    rf_meta = load_meta("phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json")
+    if rf_meta:
         rf_p = rf_meta.get("best_params", {})
         rf_trees = min(rf_meta.get("n_trees", 50), 50) # Use 50 trees for swift PCA benchmarking
-        print(f"Incorporating tuned RandomForest from {rf_meta_path.name}: {rf_p} (trees={rf_trees})")
+        print(f"Incorporating tuned RandomForest: {rf_p} (trees={rf_trees})")
         rf_model_fn = lambda: RandomForestRegressor(
             n_estimators=rf_trees,
             max_depth=rf_p.get("max_depth", 20),
@@ -474,11 +452,65 @@ def main():
     else:
         rf_model_fn = lambda: RandomForestRegressor(n_estimators=25, max_depth=12, max_features="sqrt", min_samples_leaf=20, random_state=42, n_jobs=-1)
 
-    # Models to benchmark (incorporating tuned Decision Tree [max_depth=13, min_samples_leaf=1000] and Random Forest)
+    # Tuned XGBoost from boosting module
+    xgb_meta = load_meta("phase_3_-model_benchmarking/boosting/results/XGBoost/metadata.json")
+    xgb_p = xgb_meta.get("best_params", {})
+    xgb_trees = xgb_meta.get("n_trees", 199)
+    print(f"Incorporating tuned XGBoost: {xgb_p} (trees={xgb_trees})")
+    xgb_model_fn = lambda: XGBRegressor(
+        n_estimators=xgb_trees,
+        learning_rate=xgb_p.get("learning_rate", 0.0705),
+        max_depth=xgb_p.get("max_depth", 6),
+        min_child_weight=xgb_p.get("min_child_weight", 80.0),
+        subsample=xgb_p.get("subsample", 0.63),
+        colsample_bytree=xgb_p.get("colsample_bytree", 0.943),
+        reg_lambda=xgb_p.get("reg_lambda", 2.198),
+        gamma=xgb_p.get("gamma", 1.688),
+        tree_method="hist",
+        n_jobs=-1,
+        random_state=42,
+    )
+
+    # Tuned AdaBoost from boosting module (uses 300k stratified subset per boosting protocol)
+    ada_meta = load_meta("phase_3_-model_benchmarking/boosting/results/AdaBoost/metadata.json")
+    ada_p = ada_meta.get("best_params", {})
+    ada_trees = ada_meta.get("n_trees", 50)
+    ada_rows = int(ada_meta.get("train_rows_used", 300000))
+    print(f"Incorporating tuned AdaBoost: {ada_p} (trees={ada_trees}, train_rows={ada_rows:,})")
+    ada_model_fn = lambda: AdaBoostRegressor(
+        estimator=DecisionTreeRegressor(
+            max_depth=ada_p.get("max_depth", 8),
+            min_samples_leaf=ada_p.get("min_samples_leaf", 59),
+            random_state=42,
+        ),
+        n_estimators=ada_trees,
+        learning_rate=ada_p.get("learning_rate", 0.01414),
+        loss=ada_p.get("loss", "square"),
+        random_state=42,
+    )
+
+    # Stratified index for AdaBoost matching Phase 3 boosting protocol
+    rng = np.random.default_rng(42)
+    if len(train_df) > ada_rows:
+        frac = ada_rows / len(train_df)
+        tr_keys = train_df[["StationId"]].copy()
+        tr_keys["_m"] = pd.to_datetime(train_df["Datetime"]).dt.month
+        tr_keys["_pos"] = np.arange(len(train_df))
+        ada_idx = (
+            tr_keys.groupby(["StationId", "_m"], sort=False)["_pos"]
+            .apply(lambda s: s.sample(n=max(1, int(round(len(s) * frac))), random_state=42))
+            .to_numpy()
+        )
+    else:
+        ada_idx = np.arange(len(train_df))
+
+    # Models to benchmark
     models_dict = {
         "Ridge Regressor": lambda: Ridge(alpha=100.0, random_state=42),
         "Decision Tree": lambda: DecisionTreeRegressor(max_depth=13, min_samples_leaf=1000, random_state=42),
         "Random Forest": rf_model_fn,
+        "XGBoost": xgb_model_fn,
+        "AdaBoost": ada_model_fn,
     }
     
     for feat_name, X_tr_use, X_val_use, X_te_use, dims in dataset_variants:
@@ -488,7 +520,10 @@ def main():
             clf = model_fn()
             
             t_start = time.time()
-            clf.fit(X_tr_use, y_train)
+            if model_name == "AdaBoost":
+                clf.fit(X_tr_use[ada_idx], y_train[ada_idx])
+            else:
+                clf.fit(X_tr_use, y_train)
             fit_time = round(time.time() - t_start, 2)
             
             t_pred = time.time()
