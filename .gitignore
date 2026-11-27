@@ -5,3 +5,4 @@ catboost_info/
 *.parquet
 datasets/
 docs/
+/.local-results/phase-4b/
