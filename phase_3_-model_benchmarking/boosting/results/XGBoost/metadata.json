@@ -99,15 +99,20 @@
   "use_log_target": false,
   "warn_threshold": 90.0,
   "best_params": {
-    "learning_rate": 0.07050526608291548,
-    "max_depth": 6,
-    "min_child_weight": 80.00351596756397,
-    "subsample": 0.6301063537597656,
-    "colsample_bytree": 0.943006843328476,
-    "reg_lambda": 2.1977724450701124,
-    "gamma": 1.6882386803627014
+    "learning_rate": 0.028806416907329054,
+    "max_depth": 10,
+    "min_child_weight": 2.8140859848751103,
+    "subsample": 0.6,
+    "colsample_bytree": 0.5908154845237732,
+    "reg_lambda": 100,
+    "gamma": 1000
   },
-  "n_trees": 199,
+  "n_trees": 209,
+  "selection": {
+    "metric": "val MSE",
+    "tree_tolerance": 0.005,
+    "tree_rule": "fewest trees within tree_tolerance of the lowest val MSE"
+  },
   "refit_on_train_val": true,
   "model_file": "model_final.joblib (trained 2015-19; use on test and in the UI)",
   "seed": 42,
@@ -120,5 +125,5 @@
     "lightgbm": "4.7.0",
     "catboost": "1.2.10"
   },
-  "created": "2026-11-20 23:24:23"
+  "created": "2026-11-27 19:02:44"
 }

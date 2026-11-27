@@ -100,13 +100,18 @@
   "warn_threshold": 90.0,
   "best_params": {
     "learning_rate": 0.044538373392697866,
-    "depth": 8,
-    "l2_leaf_reg": 7.145788820730703,
-    "subsample": 0.624015736579895,
+    "depth": 10,
+    "l2_leaf_reg": 100,
+    "subsample": 0.9,
     "random_strength": 0.37078910410502086,
     "border_count": 128
   },
-  "n_trees": 430,
+  "n_trees": 191,
+  "selection": {
+    "metric": "val MSE",
+    "tree_tolerance": 0.005,
+    "tree_rule": "fewest trees within tree_tolerance of the lowest val MSE"
+  },
   "refit_on_train_val": true,
   "model_file": "model_final.joblib (trained 2015-19; use on test and in the UI)",
   "seed": 42,
@@ -119,5 +124,5 @@
     "lightgbm": "4.7.0",
     "catboost": "1.2.10"
   },
-  "created": "2026-11-20 23:26:56"
+  "created": "2026-11-27 19:17:19"
 }

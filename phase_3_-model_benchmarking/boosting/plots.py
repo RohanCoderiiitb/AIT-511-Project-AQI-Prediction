@@ -3,9 +3,10 @@
 Run after the model scripts (and compare.py is not needed):   python plots.py
                                                                python plots.py --split test
 Saves PNGs to
-  results/<Model>/plots/   tuning_settings.png   val MAE against every tuned setting
-                           tuning_progress.png   val MAE per trial + best so far
-                           learning_curve.png    val MAE after each tree (early stopping)
+  results/<Model>/plots/   tuning_settings.png   val MSE against every setting (random search, stage A)
+                           tuning_progress.png   val MSE per trial + best so far
+                           validation_curves.png train and val MSE vs each setting, one at a time (stage B)
+                           learning_curve.png    val MSE (and MAE) vs number of trees, chosen count marked
                            feature_importance.png
   results/plots/           learning_curves_all.png, comparison_<split>.png, efficiency.png,
                            error_by_month_<split>.png, error_by_hour_<split>.png,
@@ -64,15 +65,29 @@ def short(m):
 
 
 # =========================================================================== 1. tuning
+MSE_UNIT = "(µg/m³)²"
+NOT_SETTINGS = ("trial", "val_MSE", "val_MAE", "train_MSE", "seconds")
+
+
+def _fmt(v):
+    if pd.isna(v):
+        return "None"
+    if isinstance(v, (int, float, np.number)) and float(v).is_integer():
+        return str(int(v))
+    return str(v)
+
+
 def plot_tuning(model):
     f = RESULTS / model / "tuning_trials.csv"
     if not f.exists():
         return
     t = pd.read_csv(f).sort_values("trial")
-    best = t.loc[t["val_MAE"].idxmin()]
-    params = [c for c in t.columns if c not in ("trial", "val_MAE", "seconds")]
+    score = "val_MSE" if "val_MSE" in t else "val_MAE"          # old runs were scored by MAE
+    ylab = f"val MSE {MSE_UNIT}" if score == "val_MSE" else "val MAE (µg/m³)"
+    best = t.loc[t[score].idxmin()]
+    params = [c for c in t.columns if c not in NOT_SETTINGS]
 
-    # (a) val MAE against every setting: which settings matter, which don't
+    # (a) val error against every setting: which settings matter, which don't
     n = len(params)
     cols = 3
     rows = int(np.ceil(n / cols))
@@ -81,46 +96,82 @@ def plot_tuning(model):
         x = t[p]
         categorical = x.dtype == object or x.nunique(dropna=False) <= 4
         if categorical:
-            def fmt(v):
-                if pd.isna(v):
-                    return "None"
-                if isinstance(v, (int, float, np.number)) and float(v).is_integer():
-                    return str(int(v))
-                return str(v)
-            labels = x.map(fmt)
+            labels = x.map(_fmt)
             cats = sorted(labels.unique(), key=lambda v: (len(v), v))
             pos = labels.map({c: i for i, c in enumerate(cats)}).astype(float)
             jitter = np.random.default_rng(0).uniform(-0.12, 0.12, len(pos))
             xj = pos + jitter
-            ax.scatter(xj, t["val_MAE"], s=36, color=COLOR[model], edgecolor=SURFACE, lw=1)
-            ax.scatter([xj.loc[best.name]], [best["val_MAE"]], s=110, facecolor="none", edgecolor=INK, lw=1.5)
+            ax.scatter(xj, t[score], s=36, color=COLOR[model], edgecolor=SURFACE, lw=1)
+            ax.scatter([xj.loc[best.name]], [best[score]], s=110, facecolor="none", edgecolor=INK, lw=1.5)
             ax.set_xticks(range(len(cats)), cats)
         else:
             x = x.astype(float)
-            ax.scatter(x, t["val_MAE"], s=36, color=COLOR[model], edgecolor=SURFACE, lw=1)
-            ax.scatter([best[p]], [best["val_MAE"]], s=110, facecolor="none", edgecolor=INK, lw=1.5)
+            ax.scatter(x, t[score], s=36, color=COLOR[model], edgecolor=SURFACE, lw=1)
+            ax.scatter([best[p]], [best[score]], s=110, facecolor="none", edgecolor=INK, lw=1.5)
             if x.min() > 0 and x.max() / x.min() >= 20:
                 ax.set_xscale("log")
                 ax.xaxis.set_minor_formatter(plt.NullFormatter())
         ax.set_title(p)
-        ax.set_ylabel("val MAE (µg/m³)")
+        ax.set_ylabel(ylab)
     for ax in axes.flat[n:]:
         ax.set_visible(False)
-    fig.suptitle(f"{model}: validation MAE for each tuning trial, by setting (ringed = best trial)\n"
-                 "A flat cloud means that setting barely matters; a clear slope shows the direction to move",
-                 x=0.01, ha="left", fontsize=10)
+    fig.suptitle(f"{model}: random search (stage A), {ylab.split(' (')[0]} of each trial by setting "
+                 "(ringed = best trial)\nAll settings change at once here; see validation_curves.png "
+                 "for the effect of each setting on its own", x=0.01, ha="left", fontsize=10)
     fig.tight_layout()
     save(fig, RESULTS / model / "plots" / "tuning_settings.png")
 
     # (b) progress: did more trials keep helping?
     fig, ax = plt.subplots(figsize=(6.5, 3.2))
-    ax.scatter(t["trial"], t["val_MAE"], s=30, color=COLOR[model], alpha=0.55, edgecolor="none", label="trial")
-    ax.step(t["trial"], t["val_MAE"].cummin(), where="post", color=COLOR[model], label="best so far")
+    ax.scatter(t["trial"], t[score], s=30, color=COLOR[model], alpha=0.55, edgecolor="none", label="trial")
+    ax.step(t["trial"], t[score].cummin(), where="post", color=COLOR[model], label="best so far")
     ax.set_xlabel("trial")
-    ax.set_ylabel("val MAE (µg/m³)")
+    ax.set_ylabel(ylab)
     ax.set_title(f"{model}: random search progress", loc="left")
     ax.legend()
     save(fig, RESULTS / model / "plots" / "tuning_progress.png")
+
+
+def plot_validation_curves(model):
+    """Stage B of tuning: train and val MSE as ONE setting changes, the others held at their best."""
+    f = RESULTS / model / "validation_curves.csv"
+    if not f.exists():
+        return
+    c = pd.read_csv(f, keep_default_na=False, na_values=[""])
+    settings = list(dict.fromkeys(c["setting"]))
+    cols = 3
+    rows = int(np.ceil(len(settings) / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(11, 3.2 * rows), squeeze=False)
+    for ax, name in zip(axes.flat, settings):
+        d = c[c["setting"] == name].copy()
+        numeric = d["value_num"].notna().all() and d["value"].astype(str).ne("None").all()
+        if numeric:
+            d = d.sort_values("value_num")
+            x = d["value_num"].astype(float)
+            if x.min() > 0 and x.max() / x.min() >= 20:
+                ax.set_xscale("log")
+                ax.xaxis.set_minor_formatter(plt.NullFormatter())
+        else:
+            # numbers in order with None (= no limit) last; text values (e.g. loss) alphabetically
+            d = (d.sort_values("value_num", na_position="last") if d["value_num"].notna().any()
+                 else d.sort_values("value"))
+            x = np.arange(len(d))
+            ax.set_xticks(x, d["value"].astype(str))
+        ax.plot(x, d["train_MSE"], color=INK2, ls="--", marker="o", ms=3, lw=1.2, label="train MSE")
+        ax.plot(x, d["val_MSE"], color=COLOR[model], marker="o", ms=4, label="val MSE")
+        ch = np.asarray(d["chosen"].astype(bool))
+        ax.scatter(np.asarray(x)[ch], d.loc[ch, "val_MSE"], s=120, facecolor="none", edgecolor=INK, lw=1.5,
+                   zorder=5, label="chosen")
+        ax.set_title(name)
+        ax.set_ylabel(f"MSE {MSE_UNIT}")
+    for ax in axes.flat[len(settings):]:
+        ax.set_visible(False)
+    axes.flat[0].legend(fontsize=8)
+    fig.suptitle(f"{model}: validation curves (tuning stage B). Each panel changes one setting, the others "
+                 "stay at their best;\ntree count picked from the val curve for every point. Gap between "
+                 "the lines = overfitting; val minimum = chosen value", x=0.01, ha="left", fontsize=10)
+    fig.tight_layout()
+    save(fig, RESULTS / model / "plots" / "validation_curves.png")
 
 
 # =========================================================================== 2. learning curves
@@ -136,29 +187,52 @@ def plot_learning_curves(models):
         print("  no learning_curve.csv found (re-run the model scripts to create them)")
         return
     for m, c in curves.items():
-        unit = "log units" if c["log_units"].iloc[0] else "µg/m³"
-        n_best = int(c.loc[c["chosen"], "trees"].iloc[0]) if c["chosen"].any() else int(c["val_MAE"].idxmin()) + 1
-        fig, ax = plt.subplots(figsize=(6.5, 3.2))
-        ax.plot(c["trees"], c["val_MAE"], color=COLOR[m])
-        ax.axvline(n_best, color=INK2, lw=1, ls="--")
-        ax.annotate(f"chosen: {n_best} trees", (n_best, c["val_MAE"].min()), xytext=(6, 12),
-                    textcoords="offset points", color=INK2)
-        ax.set_xlabel("number of trees")
-        ax.set_ylabel(f"val MAE ({unit})")
-        ax.set_title(f"{m}: validation error as trees are added (early stopping)", loc="left")
-        lo, hi = c["val_MAE"].min(), c["val_MAE"].quantile(0.98)
-        ax.set_ylim(lo - 0.05 * (hi - lo), hi)
+        log_units = bool(c["log_units"].iloc[0])
+        if "val_MSE" not in c:                                   # old run: MAE only
+            c["val_MSE"] = np.nan
+        n_best = int(c.loc[c["chosen"], "trees"].iloc[0])
+        has_mse = c["val_MSE"].notna().all()
+        panels = ([("val_MSE", "val MSE" + (" (log units²)" if log_units else f" {MSE_UNIT}"))] if has_mse else []) + \
+                 [("val_MAE", "val MAE" + (" (log units)" if log_units else " (µg/m³)"))]
+        fig, axes = plt.subplots(1, len(panels), figsize=(6.2 * len(panels), 3.4), squeeze=False)
+        for ax, (col, label) in zip(axes.flat, panels):
+            ax.plot(c["trees"], c[col], color=COLOR[m])
+            ax.axvline(n_best, color=INK, lw=1.2, ls="--")
+            ax.annotate(f"chosen: {n_best} trees", (n_best, c[col].min()), xytext=(6, 22),
+                        textcoords="offset points", color=INK)
+            if "lowest" in c and c["lowest"].any():
+                n_low = int(c.loc[c["lowest"], "trees"].iloc[0])
+                if n_low != n_best:
+                    ax.axvline(n_low, color=BASE, lw=1, ls=":")
+                    ax.annotate(f"lowest val MSE: {n_low}", (n_low, c[col].min()), xytext=(6, 8),
+                                textcoords="offset points", color=INK2)
+            if col == "val_MSE" and "tolerance" in c:
+                tol = float(c["tolerance"].iloc[0])
+                ax.axhspan(c[col].min(), c[col].min() * (1 + tol), color=COLOR[m], alpha=0.15, lw=0,
+                           label=f"within {tol:.1%} of the lowest")
+                ax.legend(loc="upper right")
+            ax.set_xlabel("number of trees")
+            ax.set_ylabel(label)
+            lo, hi = c[col].min(), c[col].quantile(0.98)
+            ax.set_ylim(lo - 0.05 * (hi - lo), hi)
+        rule = "fewest trees within the band" if has_mse else "lowest val MAE"
+        fig.suptitle(f"{m}: validation error as trees are added (2015-18 model, scored on 2019). "
+                     f"Chosen = {rule}", x=0.01, ha="left", fontsize=10)
+        fig.tight_layout()
         save(fig, RESULTS / m / "plots" / "learning_curve.png")
 
+    col = "val_MSE" if all("val_MSE" in c and c["val_MSE"].notna().all() for c in curves.values()) else "val_MAE"
     fig, ax = plt.subplots(figsize=(7.5, 3.8))
     for m, c in curves.items():
-        ax.plot(c["trees"], c["val_MAE"], color=COLOR[m], label=short(m))
-    lo = min(c["val_MAE"].min() for c in curves.values())
-    hi = max(c["val_MAE"].quantile(0.9) for c in curves.values())
+        ax.plot(c["trees"], c[col], color=COLOR[m], label=short(m))
+        n_best = int(c.loc[c["chosen"], "trees"].iloc[0])
+        ax.scatter([n_best], c.loc[c["chosen"], col], s=40, color=COLOR[m], edgecolor=INK, zorder=5)
+    lo = min(c[col].min() for c in curves.values())
+    hi = max(c[col].quantile(0.9) for c in curves.values())
     ax.set_ylim(lo - 0.05 * (hi - lo), hi)
     ax.set_xlabel("number of trees")
-    ax.set_ylabel("val MAE")
-    ax.set_title("Validation error vs number of trees (AdaBoost has no early stopping, so no curve)", loc="left")
+    ax.set_ylabel(f"val MSE {MSE_UNIT}" if col == "val_MSE" else "val MAE (µg/m³)")
+    ax.set_title("Validation error vs number of trees (dots = chosen tree count)", loc="left")
     ax.legend(loc="upper right")
     save(fig, OUT / "learning_curves_all.png")
 
@@ -389,6 +463,7 @@ def main(splits):
     print("models found:", models)
     for m in models:
         plot_tuning(m)
+        plot_validation_curves(m)
         plot_importance(m)
     plot_learning_curves(models)
     plot_efficiency(models)

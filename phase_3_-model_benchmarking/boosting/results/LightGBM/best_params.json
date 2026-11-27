@@ -1,9 +1,9 @@
 {
-  "learning_rate": 0.04205056177847637,
-  "num_leaves": 32,
-  "max_depth": 8,
-  "min_child_samples": 149,
-  "subsample": 0.7736013650894165,
-  "colsample_bytree": 0.5685285031795502,
-  "reg_lambda": 1.504881400461288
+  "learning_rate": 0.02,
+  "num_leaves": 31,
+  "max_depth": 16,
+  "min_child_samples": 29,
+  "subsample": 0.9641077756881714,
+  "colsample_bytree": 0.3,
+  "reg_lambda": 100
 }

@@ -102,11 +102,16 @@
     "learning_rate": 0.03463500208017998,
     "max_leaf_nodes": 45,
     "max_depth": null,
-    "min_samples_leaf": 136,
+    "min_samples_leaf": 500,
     "l2_regularization": 0.4133514048103422,
-    "max_features": 0.5168289244174957
+    "max_features": 0.5
   },
-  "n_trees": 640,
+  "n_trees": 263,
+  "selection": {
+    "metric": "val MSE",
+    "tree_tolerance": 0.005,
+    "tree_rule": "fewest trees within tree_tolerance of the lowest val MSE"
+  },
   "refit_on_train_val": true,
   "model_file": "model_final.joblib (trained 2015-19; use on test and in the UI)",
   "seed": 42,
@@ -119,5 +124,5 @@
     "lightgbm": "4.7.0",
     "catboost": "1.2.10"
   },
-  "created": "2026-11-20 23:23:44"
+  "created": "2026-11-27 19:13:54"
 }
