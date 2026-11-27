@@ -390,55 +390,24 @@ def main():
     # -----------------------------------------------------
     print("\n--- 6. Running Model Benchmarking (With vs Without PCA) ---")
     
-    # Prepare PCA transformed representations
-    pca_90 = PCA(n_components=k90_count, random_state=42)
-    t0 = time.time()
-    X_train_pca90 = pca_90.fit_transform(X_train_scaled)
-    X_val_pca90 = pca_90.transform(X_val_scaled)
-    X_test_pca90 = pca_90.transform(X_test_scaled)
-    
-    pca_95 = PCA(n_components=k95_count, random_state=42)
-    X_train_pca95 = pca_95.fit_transform(X_train_scaled)
-    X_val_pca95 = pca_95.transform(X_val_scaled)
-    X_test_pca95 = pca_95.transform(X_test_scaled)
-    print("PCA transformations for 90% and 95% variants completed.")
-    
-    # Benchmarking configurations
-    dataset_variants = [
-        ("Raw Features", X_train_scaled, X_val_scaled, X_test_scaled, len(feature_cols)),
-        (f"PCA-90% ({k90_count} comps)", X_train_pca90, X_val_pca90, X_test_pca90, k90_count),
-        (f"PCA-95% ({k95_count} comps)", X_train_pca95, X_val_pca95, X_test_pca95, k95_count),
-    ]
-    
-    val_results = []
-    test_results = []
-    efficiency_records = []
-    
-    # Persistence baseline (t+24h = t)
-    lag0_idx = feature_cols.index("pm25_lag0")
-    # In original scale, pm25_lag0 is in train_df/val_df/test_df
-    p_val_persist = val_df["pm25_lag0"].values.astype(np.float64)
-    p_test_persist = test_df["pm25_lag0"].values.astype(np.float64)
-    
-    res_val_pers = evaluate_predictions(y_val, p_val_persist)
-    res_val_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Val (2019)"})
-    val_results.append(res_val_pers)
-    
-    res_test_pers = evaluate_predictions(y_test, p_test_persist)
-    res_test_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Test (2020 H1)"})
-    test_results.append(res_test_pers)
-    
-    # Helper to load saved Phase 3 tuned metadata
+        # -----------------------------------------------------
+    # Benchmark protocol (identical to the boosting and tree pipelines):
+    #   VALIDATION: scaler, PCA and every model are fitted on train (2015-18) and scored on 2019.
+    #   TEST:       scaler, PCA and every model are REFITTED on train+val (2015-19) and scored
+    #               once on 2020 H1. Never tuned on test.
+    # The component counts (k90, k95) are chosen on train only and held fixed for both stages.
+    # -----------------------------------------------------
     import json
+
     def load_meta(rel_path):
         p = PROJECT_ROOT / rel_path
         return json.loads(p.read_text()) if p.exists() else {}
 
-    # Check for tuned Random Forest metadata from trees_and_pca module
+    # Tuned Random Forest (trees_and_pca). Uses the tuned tree count, not a cap.
     rf_meta = load_meta("phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json")
     if rf_meta:
         rf_p = rf_meta.get("best_params", {})
-        rf_trees = min(rf_meta.get("n_trees", 50), 50) # Use 50 trees for swift PCA benchmarking
+        rf_trees = rf_meta.get("n_trees", 100)
         print(f"Incorporating tuned RandomForest: {rf_p} (trees={rf_trees})")
         rf_model_fn = lambda: RandomForestRegressor(
             n_estimators=rf_trees,
@@ -452,7 +421,7 @@ def main():
     else:
         rf_model_fn = lambda: RandomForestRegressor(n_estimators=25, max_depth=12, max_features="sqrt", min_samples_leaf=20, random_state=42, n_jobs=-1)
 
-    # Tuned XGBoost from boosting module
+    # Tuned XGBoost (boosting)
     xgb_meta = load_meta("phase_3_-model_benchmarking/boosting/results/XGBoost/metadata.json")
     xgb_p = xgb_meta.get("best_params", {})
     xgb_trees = xgb_meta.get("n_trees", 199)
@@ -471,7 +440,7 @@ def main():
         random_state=42,
     )
 
-    # Tuned AdaBoost from boosting module (uses 300k stratified subset per boosting protocol)
+    # Tuned AdaBoost (boosting). Trains on a stratified subsample of the fit data, as in the boosting pipeline.
     ada_meta = load_meta("phase_3_-model_benchmarking/boosting/results/AdaBoost/metadata.json")
     ada_p = ada_meta.get("best_params", {})
     ada_trees = ada_meta.get("n_trees", 50)
@@ -489,22 +458,6 @@ def main():
         random_state=42,
     )
 
-    # Stratified index for AdaBoost matching Phase 3 boosting protocol
-    rng = np.random.default_rng(42)
-    if len(train_df) > ada_rows:
-        frac = ada_rows / len(train_df)
-        tr_keys = train_df[["StationId"]].copy()
-        tr_keys["_m"] = pd.to_datetime(train_df["Datetime"]).dt.month
-        tr_keys["_pos"] = np.arange(len(train_df))
-        ada_idx = (
-            tr_keys.groupby(["StationId", "_m"], sort=False)["_pos"]
-            .apply(lambda s: s.sample(n=max(1, int(round(len(s) * frac))), random_state=42))
-            .to_numpy()
-        )
-    else:
-        ada_idx = np.arange(len(train_df))
-
-    # Models to benchmark
     models_dict = {
         "Ridge Regressor": lambda: Ridge(alpha=100.0, random_state=42),
         "Decision Tree": lambda: DecisionTreeRegressor(max_depth=13, min_samples_leaf=1000, random_state=42),
@@ -512,71 +465,117 @@ def main():
         "XGBoost": xgb_model_fn,
         "AdaBoost": ada_model_fn,
     }
-    
-    for feat_name, X_tr_use, X_val_use, X_te_use, dims in dataset_variants:
-        print(f"\nEvaluating with: {feat_name} ({dims} dimensions)...")
-        for model_name, model_fn in models_dict.items():
-            print(f"  Training {model_name}...")
-            clf = model_fn()
-            
-            t_start = time.time()
-            if model_name == "AdaBoost":
-                clf.fit(X_tr_use[ada_idx], y_train[ada_idx])
-            else:
-                clf.fit(X_tr_use, y_train)
-            fit_time = round(time.time() - t_start, 2)
-            
-            t_pred = time.time()
-            y_val_pred = clf.predict(X_val_use)
-            val_pred_time = round(time.time() - t_pred, 3)
-            
-            y_test_pred = clf.predict(X_te_use)
-            test_pred_time = round(time.time() - t_pred, 3)
-            
-            # Evaluate Validation
-            ev_val = evaluate_predictions(y_val, y_val_pred)
-            ev_val.update({
-                "Model": model_name,
-                "Feature_Set": feat_name,
-                "Dimensions": dims,
-                "Split": "Val (2019)",
-                "Fit_Time_sec": fit_time,
-                "Val_Predict_sec": val_pred_time
-            })
-            val_results.append(ev_val)
-            
-            # Evaluate Test
-            ev_test = evaluate_predictions(y_test, y_test_pred)
-            ev_test.update({
-                "Model": model_name,
-                "Feature_Set": feat_name,
-                "Dimensions": dims,
-                "Split": "Test (2020 H1)",
-                "Fit_Time_sec": fit_time,
-                "Test_Predict_sec": test_pred_time
-            })
-            test_results.append(ev_test)
-            
-            efficiency_records.append({
-                "Model": model_name,
-                "Feature_Set": feat_name,
-                "Dimensions": dims,
-                "Fit_Time_sec": fit_time,
-                "Inference_Time_sec": val_pred_time,
-                "Val_MAE": ev_val["MAE"],
-                "Val_F1": ev_val["warn_F1"]
-            })
-            print(f"    Val MAE: {ev_val['MAE']} | Val F1: {ev_val['warn_F1']} | Fit Time: {fit_time}s")
+
+    VARIANTS = [
+        ("Raw Features", "Raw", len(feature_cols)),
+        (f"PCA-90% ({k90_count} comps)", "PCA90", k90_count),
+        (f"PCA-95% ({k95_count} comps)", "PCA95", k95_count),
+    ]
+
+    def fit_representations(X_fit):
+        """Fit StandardScaler and both PCA variants on X_fit only.
+        Returns the transformed fit matrices and a function that applies the same fitted transforms to new data."""
+        scaler_f = StandardScaler().fit(X_fit)
+        Z_fit = scaler_f.transform(X_fit)
+        pca90_f = PCA(n_components=k90_count, random_state=42).fit(Z_fit)
+        pca95_f = PCA(n_components=k95_count, random_state=42).fit(Z_fit)
+
+        def transform(X):
+            Z = scaler_f.transform(X)
+            return {"Raw": Z, "PCA90": pca90_f.transform(Z), "PCA95": pca95_f.transform(Z)}
+
+        return transform(X_fit), transform
+
+    def stratified_idx(df_fit, n_rows):
+        """Station x month stratified positional sample of df_fit, same scheme as the boosting pipeline."""
+        if len(df_fit) <= n_rows:
+            return np.arange(len(df_fit))
+        frac = n_rows / len(df_fit)
+        keys = df_fit[["StationId"]].copy()
+        keys["_m"] = pd.to_datetime(df_fit["Datetime"]).dt.month
+        keys["_pos"] = np.arange(len(df_fit))
+        return (
+            keys.groupby(["StationId", "_m"], sort=False)["_pos"]
+            .apply(lambda s: s.sample(n=max(1, int(round(len(s) * frac))), random_state=42))
+            .to_numpy()
+        )
+
+    def run_benchmark(X_fit, y_fit, df_fit, X_eval, y_eval, split_label, fit_label, predict_col):
+        fit_reps, transform = fit_representations(X_fit)
+        eval_reps = transform(X_eval)
+        ada_idx = stratified_idx(df_fit, ada_rows)
+        records = []
+        for feat_name, key, dims in VARIANTS:
+            print(f"\nEvaluating with: {feat_name} ({dims} dimensions), fit on {fit_label}, scored on {split_label}...")
+            for model_name, model_fn in models_dict.items():
+                print(f"  Training {model_name}...")
+                clf = model_fn()
+                t0 = time.time()
+                if model_name == "AdaBoost":
+                    clf.fit(fit_reps[key][ada_idx], y_fit[ada_idx])
+                else:
+                    clf.fit(fit_reps[key], y_fit)
+                fit_time = round(time.time() - t0, 2)
+
+                t1 = time.time()
+                y_pred = clf.predict(eval_reps[key])
+                pred_time = round(time.time() - t1, 3)
+
+                ev = evaluate_predictions(y_eval, y_pred)
+                ev.update({
+                    "Model": model_name,
+                    "Feature_Set": feat_name,
+                    "Dimensions": dims,
+                    "Split": split_label,
+                    "Fit_Data": fit_label,
+                    "Fit_Time_sec": fit_time,
+                    predict_col: pred_time,
+                })
+                records.append(ev)
+                print(f"    MAE: {ev['MAE']} | Warn F1: {ev['warn_F1']} | Fit Time: {fit_time}s")
+        return records
+
+    # Persistence baseline (t+24h = t)
+    p_val_persist = val_df["pm25_lag0"].values.astype(np.float64)
+    p_test_persist = test_df["pm25_lag0"].values.astype(np.float64)
+
+    res_val_pers = evaluate_predictions(y_val, p_val_persist)
+    res_val_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Val (2019)"})
+    res_test_pers = evaluate_predictions(y_test, p_test_persist)
+    res_test_pers.update({"Model": "Persistence Baseline", "Feature_Set": "Lag0 Only", "Dimensions": 1, "Split": "Test (2020 H1)"})
+
+    print("\n--- 6a. VALIDATION protocol: fit on train (2015-18), score 2019 ---")
+    val_results = [res_val_pers] + run_benchmark(
+        X_train, y_train, train_df, X_val, y_val,
+        split_label="Val (2019)", fit_label="train 2015-18", predict_col="Val_Predict_sec")
+
+    print("\n--- 6b. TEST protocol: refit on train+val (2015-19), score 2020 H1 once ---")
+    X_trainval = np.vstack([X_train, X_val])
+    y_trainval = np.concatenate([y_train, y_val])
+    trainval_df = pd.concat([train_df, val_df], ignore_index=True)
+    test_results = [res_test_pers] + run_benchmark(
+        X_trainval, y_trainval, trainval_df, X_test, y_test,
+        split_label="Test (2020 H1)", fit_label="train+val 2015-19", predict_col="Test_Predict_sec")
 
     # Save benchmark tables
     df_val_bench = pd.DataFrame(val_results)
     df_test_bench = pd.DataFrame(test_results)
-    df_eff = pd.DataFrame(efficiency_records)
-    
+
+    # Efficiency table uses the validation-stage fits (train-only), which are the like-for-like timings.
+    eff_src = df_val_bench[df_val_bench.Model != "Persistence Baseline"]
+    df_eff = pd.DataFrame({
+        "Model": eff_src["Model"].values,
+        "Feature_Set": eff_src["Feature_Set"].values,
+        "Dimensions": eff_src["Dimensions"].values,
+        "Fit_Time_sec": eff_src["Fit_Time_sec"].values,
+        "Inference_Time_sec": eff_src["Val_Predict_sec"].values,
+        "Val_MAE": eff_src["MAE"].values,
+        "Val_F1": eff_src["warn_F1"].values,
+    })
+
     df_val_bench.to_csv(TABLES_DIR / "model_benchmarking_val.csv", index=False)
     df_test_bench.to_csv(TABLES_DIR / "model_benchmarking_test.csv", index=False)
     df_eff.to_csv(TABLES_DIR / "efficiency_and_compression.csv", index=False)
-    
     # -----------------------------------------------------
     # Generate Comparison Charts
     # -----------------------------------------------------
