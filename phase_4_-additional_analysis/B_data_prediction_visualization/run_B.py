@@ -15,8 +15,9 @@ from common import BASELINES, HERE, MODELS, WARNING, collect_forecasts, read_spl
 UNIT = "PM2.5 (µg/m³)"
 DAY = pd.Timedelta(days=1)
 COLORS = ["#226a99", "#c05922", "#398469", "#835795"]
-GROUPS = [["AdaBoost", "XGBoost"], ["DecisionTree", "RandomForest"], ["Ridge", "PCA+Ridge"], BASELINES]
-LABEL = {"DecisionTree": "Decision tree", "RandomForest": "Random forest", "PCA+Ridge": "PCA + Ridge"}
+# Five boosting models do not fit legibly on one axis, so they span two rows.
+GROUPS = [["AdaBoost", "HistGradientBoosting"], ["XGBoost", "LightGBM", "CatBoost"], ["DecisionTree", "RandomForest"], ["Ridge", "PCA+Ridge"], BASELINES]
+LABEL = {"HistGradientBoosting": "Hist gradient boosting", "DecisionTree": "Decision tree", "RandomForest": "Random forest", "PCA+Ridge": "PCA + Ridge"}
 PERIOD = {"val": "2019 validation", "test": "Jan–Jun 2020 test"}
 
 
@@ -73,7 +74,7 @@ def plot_data(output):
 def plot_agreement(frames, names, output):
     # Binning by the observation exposes bias on severe hours even when they are rare.
     edges = [0, 30, 60, 90, 120, 250, np.inf]
-    fig, axes = plt.subplots((len(names) + 3) // 4, 4, figsize=(12, 5.8), sharex=True, sharey=True,
+    fig, axes = plt.subplots((len(names) + 3) // 4, 4, figsize=(12, 2.9 * ((len(names) + 3) // 4)), sharex=True, sharey=True,
                              squeeze=False, layout="constrained")
     maximum = 0
     for split, frame in frames.items():
@@ -88,8 +89,9 @@ def plot_agreement(frames, names, output):
     for ax in list(axes.flat)[:len(names)]:
         ax.plot([0, maximum], [0, maximum], ":", color="0.45", zorder=0)
         ax.set_aspect("equal", adjustable="box")
-    for ax in list(axes.flat)[len(names):]:
+    for i, ax in enumerate(list(axes.flat)[len(names):], start=len(names)):
         ax.set_visible(False)
+        axes.flat[i - 4].tick_params(labelbottom=True)  # The panel above loses its shared x labels otherwise.
     axes.flat[0].legend(fontsize=7)
     fig.supxlabel(f"Mean observed {UNIT}")
     fig.supylabel(f"Mean forecast {UNIT}")
@@ -128,7 +130,7 @@ def plot_episodes(frame, split, names, output):
             ax.axvspan(peak.end - pd.Timedelta(hours=23), peak.end, color="0.92")
             ax.plot(hours.index, hours.y, color="0.2", lw=1.5, label="Observed")
             for i, model in enumerate(models):
-                ax.plot(hours.index, hours[model], ["-", "--"][i], color=COLORS[i], lw=1.5,
+                ax.plot(hours.index, hours[model], ["-", "--", "-."][i], color=COLORS[i], lw=1.5,
                         label=LABEL.get(model, model))
             if col == len(cases) - 1:
                 ax.legend(loc="center left", bbox_to_anchor=(1, 0.5), frameon=False, fontsize=8)

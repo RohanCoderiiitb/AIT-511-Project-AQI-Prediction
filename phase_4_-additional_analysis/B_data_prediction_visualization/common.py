@@ -20,10 +20,13 @@ PHASE3 = PROJECT / "phase_3_-model_benchmarking"
 FEATURES_FILE = Path(os.environ.get("FEATURES_FILE", PREP / "data/features.parquet"))
 FORECAST_DIRS = {
     "AdaBoost": PHASE3 / "boosting/results/AdaBoost",
+    "HistGradientBoosting": PHASE3 / "boosting/results/HistGradientBoosting",
     "XGBoost": PHASE3 / "boosting/results/XGBoost",
+    "LightGBM": PHASE3 / "boosting/results/LightGBM",
+    "CatBoost": PHASE3 / "boosting/results/CatBoost",
     "RandomForest": PHASE3 / "trees_and_pca/results/RandomForest",
 }
-MODELS = ["AdaBoost", "XGBoost", "DecisionTree", "RandomForest", "Ridge", "PCA+Ridge"]
+MODELS = ["AdaBoost", "HistGradientBoosting", "XGBoost", "LightGBM", "CatBoost", "DecisionTree", "RandomForest", "Ridge", "PCA+Ridge"]
 BASELINES = ["Persistence", "Climatology"]
 KEY = ["StationId", "Datetime"]  # Datetime is the forecast issue time (IST).
 WARNING = 90.0  # Project warning on hourly PM2.5 in µg/m³.
