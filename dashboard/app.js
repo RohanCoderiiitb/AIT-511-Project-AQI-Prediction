@@ -34,13 +34,44 @@ function overview(){
 }
 el('city').onchange=el('month').onchange=overview;
 new ResizeObserver(()=>{if(!el('overview').hidden)overview();}).observe(el('trend'));
+const metrics = {
+  scores: 'model:Model|MAE:MAE|RMSE:RMSE|R2:R²|warn_F1:Warning F1',
+  forecasts: 'model:Model|rows:Rows|MAE:MAE|RMSE:RMSE|skill_vs_persistence:Skill vs persistence|F1:Warning F1',
+  core: 'model:Model|mae:Validation MAE|test_MAE_train_only:Test MAE|train_s:Train (s)|size_MB:Size (MB)|peak_extra_MB:Peak extra memory (MB)|batch_us_per_row:Batch (µs/row)|single_ms_p50:Median latency (ms)',
+  scaling: 'model:Model|rows:Training rows|threads:Threads|validation_rows:Validation rows|mae:MAE|rmse:RMSE|train_s:Train (s)|batch_us_per_row:Batch (µs/row)',
+  tree_budget: 'model:Model|trees:Trees|fraction:Tree fraction|validation_rows:Validation rows|mae:MAE|rmse:RMSE|us_per_row:Batch (µs/row)'
+};
 function benchmarks(){
-  const split=el('split').value, pca=el('experiment').selectedIndex===1;
-  const rows=pca?[...atlas.pca[split]]:atlas.scores.filter(r=>r.split===split);
-  el('scores').innerHTML=rows.sort((a,b)=>a.MAE-b.MAE).map(r=>{
-    const name=pca?r.Model+' · '+r.Feature_Set:r.model.replace('baseline: ','Baseline · ').replace('decision_tree','Decision tree');
-    return '<tr><td>'+name+'</td>'+['MAE','RMSE','R2','warn_F1'].map((k,i)=>'<td>'+Number(r[k]).toFixed(i<2?2:3)+'</td>').join('')+'</tr>';
-  }).join('');
+  const experiment = el('experiment').value, split = el('split').value;
+  const usesSplit = ['scores','pca','forecasts'].includes(experiment);
+  el('split').closest('label').hidden = !usesSplit;
+  let rows;
+  if (experiment === 'pca') {
+    rows = atlas.pca[split].map(r => ({...r,model:r.Model+' · '+r.Feature_Set}));
+  } else {
+    rows = experiment === 'scores' ? atlas.scores : atlas.analyses[experiment];
+    rows = usesSplit ? rows.filter(r => r.split === split) : [...rows];
+  }
+  if (usesSplit || experiment === 'core') rows.sort((a,b)=>(a.MAE ?? a.mae)-(b.MAE ?? b.mae));
+  const cols = experiment === 'robustness' ? Object.keys(rows[0]).map(k=>[k,k==='model'?'Model':k])
+    : (metrics[experiment] || metrics.scores).split('|').map(c=>c.split(':'));
+  const notes = {core:'CPU timings on the benchmark machine. Both accuracy columns use models fitted on 2015–18.',
+    scaling:'Training size and thread count vary. Every configuration uses the same validation split.',
+    tree_budget:'Each ensemble is evaluated using a fraction of its fitted trees on the full validation split.',
+    robustness:'Sensitivity under each stress condition. The lockdown column reports the change in skill in points.'};
+  el('benchmarkNote').textContent = notes[experiment] || '24-hour PM2.5 prediction · Lower MAE and RMSE indicate smaller errors.';
+  el('metricHeaders').replaceChildren(...cols.map(([,label])=>{
+    const th=document.createElement('th'); th.textContent=label; return th;
+  }));
+  el('scores').replaceChildren(...rows.map(row=>{
+    const tr=document.createElement('tr');
+    for(const [key] of cols){
+      const raw=row[key];
+      tr.insertCell().textContent = raw == null || raw === '' ? '—' : key === 'model' ? raw :
+        Number(raw).toLocaleString('en-US',{maximumFractionDigits:3});
+    }
+    return tr;
+  }));
 }
 el('split').onchange=el('experiment').onchange=benchmarks;
 function predictModel(row){
