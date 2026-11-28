@@ -1,0 +1,4 @@
+{
+  "max_depth": 12,
+  "min_samples_leaf": 1000
+}

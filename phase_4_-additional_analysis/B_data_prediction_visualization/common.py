@@ -79,11 +79,12 @@ def collect_forecasts(models, splits):
             steps.append(PCA(n_components=0.95, random_state=42))
         estimators[name] = make_pipeline(*steps, Ridge(alpha=100)).fit(train[features], train.y)
     train = train[["City", "month", "y"]]
-    if "DecisionTree" in models:
-        estimators["DecisionTree"] = joblib.load(PHASE3 / "decision_tree/decision_tree.joblib")
-
     frames = {}
     for split in splits:
+        if "DecisionTree" in models:
+            # Only the test tree was refitted on the 2019 validation observations.
+            filename = {"val": "decision_tree_val.joblib", "test": "decision_tree.joblib"}[split]
+            estimators["DecisionTree"] = joblib.load(PHASE3 / "decision_tree" / filename)
         columns = features if estimators else ["month", "pm25_lag0"]
         data = read_split(split, columns)
         frame = data[["City", "y"]].copy()

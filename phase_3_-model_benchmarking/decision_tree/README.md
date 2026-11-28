@@ -1,32 +1,22 @@
 # Decision tree benchmark
 
-The regression tree predicts each station’s hourly PM2.5 concentration 24 hours ahead. Its test mean absolute error (MAE) was **21.87 µg/m³**, a **4.6% reduction** over persistence, which uses the current reading as tomorrow’s forecast.
+The tree forecasts each station’s hourly PM2.5 concentration 24 hours ahead. It uses **mean squared error (MSE)** to choose splits on the 2015–18 training data and to select hyperparameters on 2019 validation data. Squaring each error gives larger misses more weight.
 
-## Setup and run
+## Result
 
-From the repository root, with the prepared dataset at `phase 2 - preprocessing/data/features.parquet`:
+The lowest 2019 validation MSE was **2,784.61 (µg/m³)²**, at a depth cap of **12** and a minimum of **1,000 training rows per leaf**. After refitting through 2019, the tree scored **1,165.52 (µg/m³)²** on the 2020 test. Its test MAE was **21.22 µg/m³**, a **7.4% reduction** from persistence (22.92 µg/m³). [Selected settings](best_params.json) · [Tuning trials](tuning.csv) · [Full comparison](comparison.csv)
+
+## Run
+
+From the repository root with the Phase 2 feature table and baseline scores available, use the following command.
 
 ```bash
-python -m pip install pandas pyarrow scikit-learn matplotlib joblib
-python phase_3_-model_benchmarking/decision_tree/decision_tree.py
+python3 phase_3_-model_benchmarking/decision_tree/decision_tree.py
 ```
 
-## Training and tuning
+## Tuning and evaluation
 
-All fits use 93 features and the 2015–2018 training rows. We select the lowest 2019 validation MAE, breaking exact ties in favor of a smaller depth cap and then a larger minimum leaf size.
-
-1. Fit an uncapped tree for each minimum leaf size (1, 10, 50, 150, 300, 500, 1,000, 2,500 and 10,000). The measured depth tells us when increasing the cap stops changing the fit.
-2. Compare depth caps of 4, 8, 12, 16, 20, 24 and 32 wherever reachable. At the best leaf size, fit every integer depth through its uncapped depth and one higher cap to verify the plateau.
-3. Score the selected model against persistence and seasonal climatology on January–June 2020. This period was also scored in earlier benchmarks. The tuning criterion uses 2019 only.
-
-**Selected: maximum depth 16, minimum leaf size 1,000.** At that leaf size the uncapped tree reached depth 17. A cap of 20 produced the same depth and validation MAE as the uncapped fit. Depths 13, 16 and 17 scored 29.39864, 29.39863 and 29.39874 µg/m³ respectively, so the advantage of 16 on this split is negligible. [Tuning plot](tuning.png) · [Trial scores and uncapped depths](tuning.csv)
-
-## Results
-
-| Model | Validation MAE (µg/m³) | Test MAE (µg/m³) |
-|---|---:|---:|
-| Decision tree | **29.40** | **21.87** |
-| Persistence | 31.85 | 22.92 |
-| Seasonal climatology | 41.14 | 46.62 |
-
-[Model comparison plot](model_comparison.png) · [Full metrics, including high-pollution hours](comparison.csv) · [Saved decision tree](decision_tree.joblib)
+1. For each minimum leaf size, fit an uncapped tree and compare reachable depth caps. Refine the depth search at the most promising leaf size.
+2. Select the lowest validation MSE. Exact ties favor the smaller depth cap, then the larger minimum leaf size. `tuning.csv` records training and validation MSE and MAE for each trial. `tuning.png` plots MSE. `best_params.json` records the selected depth and minimum leaf size.
+3. Score 2019 with the 2015–18 fit (`decision_tree_val.joblib`). Refit the same settings on 2015–19 and score January–June 2020 (`decision_tree.joblib`). Phase 4B loads the corresponding model for each period.
+4. Compare both splits with persistence and seasonal climatology in `comparison.csv`. It reports MSE alongside MAE, RMSE, R², high-pollution error and warning metrics. `model_comparison.png` compares MSE.

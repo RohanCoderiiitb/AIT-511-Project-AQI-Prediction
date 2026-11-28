@@ -1,6 +1,7 @@
 """Train the 24-hour PM2.5 regression tree. Run with python decision_tree.py."""
 
 from importlib import import_module
+import json
 from pathlib import Path
 import sys
 
@@ -8,8 +9,9 @@ import joblib
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
-from sklearn.metrics import mean_absolute_error
+from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.tree import DecisionTreeRegressor
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +31,8 @@ def load_split(name, features):
 
 
 def tree(depth, leaf):
-    return DecisionTreeRegressor(max_depth=depth, min_samples_leaf=leaf, random_state=42)
+    return DecisionTreeRegressor(criterion="squared_error", max_depth=depth,
+                                 min_samples_leaf=leaf, random_state=42)
 
 
 def plot_tuning(scores, best, baseline):
@@ -37,9 +40,9 @@ def plot_tuning(scores, best, baseline):
     # Compare the best coarse depth for each leaf size with its unrestricted tree.
     unrestricted = scores[scores.max_depth.isna()].sort_values("min_samples_leaf")
     coarse = scores[scores.max_depth.isin(COARSE_DEPTHS) | scores.max_depth.isna()]
-    by_leaf = coarse.groupby("min_samples_leaf").val_MAE.min()
+    by_leaf = coarse.groupby("min_samples_leaf").val_MSE.min()
     ax.plot(by_leaf.index, by_leaf, "o-", label="Best coarse setting")
-    ax.plot(unrestricted.min_samples_leaf, unrestricted.val_MAE, "s--", label="No depth cap")
+    ax.plot(unrestricted.min_samples_leaf, unrestricted.val_MSE, "s--", label="No depth cap")
     ax.axhline(baseline, color="gray", linestyle=":", label="Persistence")
     ax.set(xscale="log", xlabel="Minimum training rows per leaf (log scale)",
            title="2019 validation error by leaf size")
@@ -48,26 +51,26 @@ def plot_tuning(scores, best, baseline):
     chosen = scores[scores.min_samples_leaf == best.min_samples_leaf]
     natural_depth = int(chosen.unrestricted_depth.iloc[0])
     curve = chosen.dropna(subset=["max_depth"]).sort_values("max_depth")
-    gap.plot(curve.max_depth, curve.train_MAE, ".-", label="Training")
-    gap.plot(curve.max_depth, curve.val_MAE, ".-", label="Validation")
-    gap.scatter(natural_depth, chosen[chosen.max_depth.isna()].val_MAE, marker="o",
+    gap.plot(curve.max_depth, curve.train_MSE, ".-", label="Training")
+    gap.plot(curve.max_depth, curve.val_MSE, ".-", label="Validation")
+    gap.scatter(natural_depth, chosen[chosen.max_depth.isna()].val_MSE, marker="o",
                 facecolors="none", edgecolors="black", s=90, label="Uncapped tree")
     best_depth = natural_depth if pd.isna(best.max_depth) else int(best.max_depth)
-    gap.scatter(best_depth, best.val_MAE, marker="*", s=130, color="black", label="Selected")
+    gap.scatter(best_depth, best.val_MSE, marker="*", s=130, color="black", label="Selected")
     gap.set(title=f"Depth sweep · minimum leaf size {int(best.min_samples_leaf):,}",
             xlabel="Maximum depth")
     gap.legend(fontsize=9)
     for panel in (ax, gap):
-        panel.set_ylabel("Mean absolute error (µg/m³)")
+        panel.set_ylabel("Mean squared error (µg/m³)²")
         panel.grid(axis="y", alpha=.2)
     fig.savefig(HERE / "tuning.png", dpi=180)
     plt.close(fig)
 
 
 def plot_comparison(comparison):
-    errors = comparison.pivot(index="model", columns="split", values="MAE")
+    errors = comparison.pivot(index="model", columns="split", values="MSE")
     ax = errors[["val", "test"]].plot.barh(color=["#226b83", "#eaa158"], figsize=(8, 4))
-    ax.set(xlabel="Mean absolute error (µg/m³)", ylabel="", title="24-hour PM2.5 forecast error")
+    ax.set(xlabel="Mean squared error (µg/m³)²", ylabel="", title="24-hour PM2.5 forecast error")
     ax.set_yticks(range(len(errors)), [name.replace("_", " ").title() for name in errors.index])
     ax.legend(["2019 validation", "2020 test"])
     for bars in ax.containers:
@@ -80,16 +83,19 @@ def plot_comparison(comparison):
 
 def score_tree(depth, leaf, X_train, y_train, X_val, y_val):
     model = tree(depth, leaf).fit(X_train, y_train)
-    train_mae = mean_absolute_error(y_train, model.predict(X_train))
-    val_mae = mean_absolute_error(y_val, model.predict(X_val))
-    print(f"depth={depth}, leaf={leaf}, validation MAE={val_mae:.3f}", flush=True)
-    return dict(max_depth=depth, min_samples_leaf=leaf, train_MAE=train_mae,
-                val_MAE=val_mae, actual_depth=model.get_depth())
+    train_pred = model.predict(X_train)
+    val_pred = model.predict(X_val)
+    train_mse = mean_squared_error(y_train, train_pred)
+    val_mse = mean_squared_error(y_val, val_pred)
+    print(f"depth={depth}, leaf={leaf}, validation MSE={val_mse:.3f}", flush=True)
+    return dict(max_depth=depth, min_samples_leaf=leaf, train_MSE=train_mse,
+                val_MSE=val_mse, train_MAE=mean_absolute_error(y_train, train_pred),
+                val_MAE=mean_absolute_error(y_val, val_pred), actual_depth=model.get_depth())
 
 
 def select_best(scores):
-    # Exact MAE ties favor the smaller depth cap, then the larger minimum leaf.
-    return scores.sort_values(["val_MAE", "max_depth", "min_samples_leaf"],
+    # Exact MSE ties favor the smaller depth cap, then the larger minimum leaf.
+    return scores.sort_values(["val_MSE", "max_depth", "min_samples_leaf"],
                               ascending=[True, True, False], na_position="last").iloc[0]
 
 
@@ -123,29 +129,36 @@ def main():
 
 def save_benchmark(scores, X_train, y_train, X_val, y_val):
     scores = scores.sort_values(["min_samples_leaf", "max_depth"])
-    columns = ["max_depth", "min_samples_leaf", "unrestricted_depth", "train_MAE", "val_MAE"]
+    columns = ["max_depth", "min_samples_leaf", "unrestricted_depth",
+               "train_MSE", "val_MSE", "train_MAE", "val_MAE"]
     scores[columns].to_csv(HERE / "tuning.csv", index=False, na_rep="uncapped")
     best = select_best(scores)
-    plot_tuning(scores, best, mean_absolute_error(y_val, X_val["pm25_lag0"]))
+    plot_tuning(scores, best, mean_squared_error(y_val, X_val["pm25_lag0"]))
     depth = None if pd.isna(best.max_depth) else int(best.max_depth)
     leaf = int(best.min_samples_leaf)
-    model = tree(depth, leaf).fit(X_train, y_train)
-
-    # Open the test split only after choosing the tree settings.
+    print(f"Selected max_depth={depth}, min_samples_leaf={leaf}, validation MSE={best.val_MSE:.3f}")
+    val_tree = tree(depth, leaf).fit(X_train, y_train)
+    # The final forecast can use 2019 observations after validation has selected the settings.
+    final_tree = tree(depth, leaf).fit(pd.concat([X_train, X_val]), np.concatenate([y_train, y_val]))
     X_test, y_test = load_split("test", X_train.columns.tolist())
     rows = []
-    for split, X, y in [("val", X_val, y_val), ("test", X_test, y_test)]:
+    for split, model, X, y in [("val", val_tree, X_val, y_val), ("test", final_tree, X_test, y_test)]:
         rows.append(dict(split=split, model="decision_tree", rows=len(y), **metrics(y, model.predict(X))))
 
     # Compare against Phase 2 baselines on the same rows and with the same metrics.
     baselines = pd.read_csv(PREP / "tables/baselines.csv").rename(columns={"baseline": "model"})
     comparison = pd.concat([baselines[baselines.split.isin(["val", "test"])], pd.DataFrame(rows)])
+    # The shared benchmark already reports RMSE for both models and baselines.
+    comparison["MSE"] = comparison["RMSE"] ** 2
     reference = comparison[comparison.model == "persistence"].set_index("split").MAE
     comparison["skill_vs_persistence"] = 1 - comparison.MAE / comparison.split.map(reference)
     comparison.to_csv(HERE / "comparison.csv", index=False)
     plot_comparison(comparison)
-    joblib.dump(model, HERE / "decision_tree.joblib")
-    print(comparison[["split", "model", "MAE", "RMSE", "R2"]].round(3).to_string(index=False))
+    joblib.dump(val_tree, HERE / "decision_tree_val.joblib")
+    joblib.dump(final_tree, HERE / "decision_tree.joblib")
+    settings = {"max_depth": depth, "min_samples_leaf": leaf}
+    (HERE / "best_params.json").write_text(json.dumps(settings, indent=2) + "\n")
+    print(comparison[["split", "model", "MSE", "MAE", "RMSE", "R2"]].round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

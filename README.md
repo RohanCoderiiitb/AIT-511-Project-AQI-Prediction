@@ -1,16 +1,21 @@
 # AIT-511-Project-AQI-Prediction
 
-## Fixes to make before running experiments
+## Benchmark status and remaining work
 
-The five boosting models (`phase_3_-model_benchmarking/boosting/`) are done. They pick hyperparameters and the number of trees by **validation MSE** (2019), and the tree count is the fewest trees whose val MSE is within 0.5% of the lowest. The models below must follow the same rules before Phase 4 experiments are run, or the models in the final comparison will have been chosen in different ways.
+The five boosting models (`phase_3_-model_benchmarking/boosting/`) are done. They pick hyperparameters and the number of trees by **validation MSE** (2019), and the tree count is the fewest trees whose val MSE is within 0.5% of the lowest. The decision-tree benchmark and Phase 4B visualization have been run. The remaining Random Forest and PCA work is listed below.
 
 **Why MSE:** every model here is trained to minimise squared error, so it is judged by the same loss. PM2.5 is strongly skewed (2019: mean 78, median 51), and MSE gives more weight to the polluted hours that drive the > 90 µg/m³ warning. Keep reporting MAE, RMSE etc. as before.
 
-### 1. Decision Tree: `phase_3_-model_benchmarking/decision_tree/decision_tree.py`
-- **Tune on val MSE, not MAE.** In `score_tree()`, compute train and val MSE (keep MAE too). In `select_best()`, sort by `val_MSE`. In `plot_tuning()`, plot MSE.
-- **Refit on train + val before test.** Every other model refits on 2015–19 before scoring 2020 H1. The tree currently scores test with the 2015–18 fit. Keep the 2015–18 fit for the val score, refit the chosen settings on train + val for test, and save that tree as `decision_tree.joblib`.
-- **Save the chosen settings** to `decision_tree/best_params.json` (`max_depth`, `min_samples_leaf`) so the PCA script can read them.
-- **Fix the README.** It says depth 16, but the saved tree has depth 13. Point it at `tuning.csv` and `comparison.csv` instead of hard-coding numbers.
+### 1. Decision tree and Phase 4B (completed)
+
+The decision tree fits with squared error and selects depth and minimum leaf size by the lowest 2019 validation MSE. Each trial records MSE and MAE. Validation uses the 2015–18 fit. The tree refits through 2019 for the 2020 test. The selected tree had a depth cap of **12** and a minimum leaf size of **1,000**. The benchmark and Phase 4B both report its 2020 test MAE as **21.22 µg/m³**. The tree script saves both fits and records the settings in `best_params.json`. [Decision tree benchmark](phase_3_-model_benchmarking/decision_tree/README.md)
+
+To reproduce this result and the Phase 4B figures, run these two scripts from the repository root with the existing Phase 2 features and Phase 3 forecasts. The visualization script uses the matching tree for each split. [Phase 4B results and plots](phase_4_-additional_analysis/B_data_prediction_visualization/README.md)
+
+```bash
+python3 phase_3_-model_benchmarking/decision_tree/decision_tree.py && \
+python3 phase_4_-additional_analysis/B_data_prediction_visualization/run_B.py
+```
 
 ### 2. Random Forest: `phase_3_-model_benchmarking/trees_and_pca/07_random_forest.py`
 - **Tune on val MSE.** The random search scores trials by val MAE: make `trial()` return val MSE.
