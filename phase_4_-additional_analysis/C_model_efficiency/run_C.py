@@ -193,26 +193,25 @@ def main():
                 limited = budget_model(model,name,fraction)
                 if limited:
                     k, predict = limited
-                    sample = V[:min(50000,len(v))]
                     start = time.perf_counter()
-                    prediction = np.maximum(predict(sample),0)
+                    prediction = np.maximum(predict(V),0)
                     elapsed = time.perf_counter()-start
                     if fraction == 1:
-                        np.testing.assert_allclose(prediction,pred[:len(sample)],atol=1e-4,rtol=1e-5)
-                    budgets.append(dict(model=name, trees=k, fraction=fraction, us_per_row=elapsed*1e6/len(sample),
-                                        **metrics(v[:len(sample)],prediction)))
+                        np.testing.assert_allclose(prediction,pred,atol=1e-4,rtol=1e-5)
+                    budgets.append(dict(model=name, validation_rows=len(v), trees=k, fraction=fraction, us_per_row=elapsed*1e6/len(v),
+                                        **metrics(v,prediction)))
             for count, jobs in sorted({(max(1,len(b)//4),args.jobs),(max(1,len(b)//2),args.jobs),
                                        (len(b),1),(len(b),args.jobs)}):
                 with threadpool_limits(jobs):
                     other, elapsed = (model,seconds) if (count,jobs)==(len(b),args.jobs) else fit(name,jobs,A[:count],b[:count])
-                    forecast, us = timed_prediction(other,V[:50000])
-                    trials.append(dict(model=name,rows=count,threads=jobs,train_s=elapsed,
-                                       batch_us_per_row=us,**metrics(v[:50000],forecast)))
+                    forecast, us = timed_prediction(other,V)
+                    trials.append(dict(model=name,validation_rows=len(v),rows=count,threads=jobs,train_s=elapsed,
+                                       batch_us_per_row=us,**metrics(v,forecast)))
         del model, other, A, b
     table = pd.DataFrame(rows)
     table.to_csv(out/"core.csv", index=False)
     pd.DataFrame(trials).to_csv(out/"scaling.csv", index=False)
-    pd.DataFrame(budgets,columns=["model","trees","fraction","us_per_row","mae","rmse"]).to_csv(out/"tree_budget.csv",index=False)
+    pd.DataFrame(budgets,columns=["model","validation_rows","trees","fraction","us_per_row","mae","rmse"]).to_csv(out/"tree_budget.csv",index=False)
     ax = table.plot.scatter(x="train_s",y="mae",logx=True,figsize=(9,5))
     for r in rows:
         ax.annotate(r["model"],(r["train_s"],r["mae"]),fontsize=8)
