@@ -10,20 +10,24 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from common import BASELINES, HERE, MODELS, WARNING, collect_forecasts, read_split, score_forecasts
+from common import (
+    BASELINES, HERE, MODEL_GROUPS, MODELS, WARNING, collect_forecasts,
+    read_split, score_forecasts,
+)
 
 UNIT = "PM2.5 (µg/m³)"
 DAY = pd.Timedelta(days=1)
 COLORS = ["#226a99", "#c05922", "#398469", "#835795"]
-# Five boosting models do not fit legibly on one axis, so they span two rows.
-GROUPS = [["AdaBoost", "HistGradientBoosting"], ["XGBoost", "LightGBM", "CatBoost"], ["DecisionTree", "RandomForest"], ["Ridge", "PCA+Ridge"], BASELINES]
-LABEL = {"HistGradientBoosting": "Hist gradient boosting", "DecisionTree": "Decision tree", "RandomForest": "Random forest", "PCA+Ridge": "PCA + Ridge"}
+LABEL = {"HistGradientBoosting": "Hist gradient boosting", "DecisionTree": "Decision tree",
+         "RandomForest": "Random forest", "PCA+Ridge": "PCA (95%) + Ridge"}
 PERIOD = {"val": "2019 validation", "test": "Jan–Jun 2020 test"}
+FIT_PERIOD = {"val": "2015–2018", "test": "2015–2019"}
 
 
-def save(fig, path):
+def save(fig, path, description):
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+    print(f"{path.name} — {description}")
 
 
 def plot_data(output):
@@ -68,13 +72,15 @@ def plot_data(output):
                 ylabel="Cumulative share within class (%)")
     classes.legend(fontsize=8)
     fig.suptitle("PM2.5 patterns in the 2015–18 training period", fontweight="bold")
-    save(fig, output / "data_patterns.png")
+    save(fig, output / "data_patterns.png",
+         "Training-period PM2.5 by season, hour and city, plus its relationship to wind and prior-day pollution.")
 
 
 def plot_agreement(frames, names, output):
     # Binning by the observation exposes bias on severe hours even when they are rare.
     edges = [0, 30, 60, 90, 120, 250, np.inf]
-    fig, axes = plt.subplots((len(names) + 3) // 4, 4, figsize=(12, 2.9 * ((len(names) + 3) // 4)), sharex=True, sharey=True,
+    rows = (len(names) + 3) // 4
+    fig, axes = plt.subplots(rows, 4, figsize=(12, 2.9 * rows), sharex=True, sharey=True,
                              squeeze=False, layout="constrained")
     maximum = 0
     for split, frame in frames.items():
@@ -84,7 +90,7 @@ def plot_agreement(frames, names, output):
         for ax, model in zip(axes.flat, names):
             style = "o-" if split == "val" else "s--"
             ax.plot(means.y, means[model], style, ms=4, color=COLORS[0 if split == "val" else 1],
-                    label=PERIOD[split])
+                    label=f"{PERIOD[split]} · fit {FIT_PERIOD[split]}")
             ax.set_title(LABEL.get(model, model))
     for ax in list(axes.flat)[:len(names)]:
         ax.plot([0, maximum], [0, maximum], ":", color="0.45", zorder=0)
@@ -97,7 +103,9 @@ def plot_agreement(frames, names, output):
     fig.supylabel(f"Mean forecast {UNIT}")
     fig.suptitle("Forecast versus observation by pollution level\n"
                  "Each point is one observed concentration band. The dotted line is perfect agreement.", fontsize=13)
-    save(fig, output / "forecast_agreement.png")
+    save(fig, output / "forecast_agreement.png",
+         "Mean forecasts versus observations by pollution level for every selected model and baseline.")
+
 
 
 def episodes(frame):
@@ -120,8 +128,10 @@ def episodes(frame):
 
 def plot_episodes(frame, split, names, output):
     cases = list(episodes(frame))
-    groups = [[name for name in group if name in names] for group in GROUPS]
-    groups = [group for group in groups if group]
+    groups = []
+    for family in [*MODEL_GROUPS, BASELINES]:
+        selected = [name for name in family if name in names]
+        groups.extend(selected[i:i + 3] for i in range(0, len(selected), 3))
     fig, axes = plt.subplots(len(groups), len(cases), figsize=(5.3 * len(cases) + 1.2, 2 * len(groups) + 0.8),
                              sharex="col", sharey="col", squeeze=False, layout="constrained")
     for col, (peak, hours) in enumerate(cases):
@@ -139,8 +149,10 @@ def plot_episodes(frame, split, names, output):
         axes[-1, col].xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
     fig.supylabel(UNIT)
     fig.supxlabel("Target time (IST). Shading marks the 24-hour episode.")
-    fig.suptitle(f"Forecasts during sustained pollution episodes · {PERIOD[split]}", fontweight="bold")
-    save(fig, output / f"episodes_{split}.png")
+    fig.suptitle(f"Forecasts during sustained pollution episodes · {PERIOD[split]} · fit {FIT_PERIOD[split]}",
+                 fontweight="bold")
+    save(fig, output / f"episodes_{split}.png",
+         f"Observed and forecast PM2.5 around peak 24-hour episodes in {PERIOD[split]} using the {FIT_PERIOD[split]} fits.")
 
 
 def main():
@@ -149,17 +161,18 @@ def main():
     parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS)
     parser.add_argument("--splits", nargs="+", choices=PERIOD, default=["val", "test"])
     parser.add_argument("--output", type=Path, help="Custom results directory")
-    parser.add_argument("--no-train", action="store_true", help="Use saved forecasts and the saved decision tree only")
+    parser.add_argument("--no-train", action="store_true", help="Accepted for compatibility; Phase 4B always uses Phase 3 fits and forecasts")
     args = parser.parse_args()
     models = list(dict.fromkeys(args.models))
     splits = list(dict.fromkeys(args.splits))
-    if args.no_train:
-        models = [name for name in models if name not in ("Ridge", "PCA+Ridge")]
-        print("Saved forecasts only:", ", ".join(models + BASELINES))
     output = args.output or HERE / "results"
     # Keep custom comparisons from overwriting the figures linked in the README.
     if args.output is None and (set(models) != set(MODELS) or set(splits) != set(PERIOD)):
-        output = output / ("-".join(splits) + "_" + "-".join(models + BASELINES))
+        selection = "-".join(models)
+        if len(selection) > 200:
+            from hashlib import sha256
+            selection = "selection-" + sha256(selection.encode()).hexdigest()[:12]
+        output = output / ("-".join(splits) + "_" + selection)
     output.mkdir(exist_ok=True, parents=True)
     if "data" in args.sections:
         plot_data(output)

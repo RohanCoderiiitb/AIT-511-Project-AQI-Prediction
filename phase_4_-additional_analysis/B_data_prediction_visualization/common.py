@@ -7,27 +7,29 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.decomposition import PCA
-from sklearn.linear_model import Ridge
 from sklearn.metrics import average_precision_score, precision_recall_fscore_support, r2_score
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 HERE = Path(__file__).resolve().parent
 PROJECT = Path(os.environ.get("PROJECT_ROOT", HERE.parents[1]))
 PREP = PROJECT / "phase 2 - preprocessing"
 PHASE3 = PROJECT / "phase_3_-model_benchmarking"
 FEATURES_FILE = Path(os.environ.get("FEATURES_FILE", PREP / "data/features.parquet"))
+BOOSTING = ["AdaBoost", "HistGradientBoosting", "XGBoost", "LightGBM", "CatBoost"]
+PCA_FAMILIES = ["Ridge", "DecisionTree", "RandomForest", "XGBoost", "AdaBoost"]
+PCA_GROUPS = [
+    ["Ridge" if family == "Ridge" else f"Scaled+{family}", f"PCA90+{family}",
+     "PCA+Ridge" if family == "Ridge" else f"PCA95+{family}"]
+    for family in PCA_FAMILIES
+]
+MODEL_GROUPS = [BOOSTING, ["DecisionTree", "RandomForest"], *PCA_GROUPS]
+MODELS = [model for group in MODEL_GROUPS for model in group]
 FORECAST_DIRS = {
-    "AdaBoost": PHASE3 / "boosting/results/AdaBoost",
-    "HistGradientBoosting": PHASE3 / "boosting/results/HistGradientBoosting",
-    "XGBoost": PHASE3 / "boosting/results/XGBoost",
-    "LightGBM": PHASE3 / "boosting/results/LightGBM",
-    "CatBoost": PHASE3 / "boosting/results/CatBoost",
+    **{name: PHASE3 / "boosting/results" / name for name in BOOSTING},
+    **{name: PHASE3 / "pca/results" / name for group in PCA_GROUPS for name in group},
     "RandomForest": PHASE3 / "trees_and_pca/results/RandomForest",
 }
-MODELS = ["AdaBoost", "HistGradientBoosting", "XGBoost", "LightGBM", "CatBoost", "DecisionTree", "RandomForest", "Ridge", "PCA+Ridge"]
 BASELINES = ["Persistence", "Climatology"]
+ISSUE_YEARS = {"train": (2015, 2018), "val": (2019, 2019), "test": (2020, 2020)}
 KEY = ["StationId", "Datetime"]  # Datetime is the forecast issue time (IST).
 WARNING = 90.0  # Project warning on hourly PM2.5 in µg/m³.
 
@@ -39,6 +41,9 @@ def read_split(split, columns):
     data = pd.read_parquet(FEATURES_FILE, columns=columns, filters=[("split", "==", split)])
     if data.empty:
         raise ValueError(f"No observations for split {split!r}")
+    start, end = ISSUE_YEARS[split]
+    if not data.Datetime.dt.year.between(start, end).all():
+        raise ValueError(f"Forecast issue times in {split!r} must fall in {start}–{end}")
     return data.set_index(KEY, verify_integrity=True)
 
 
@@ -46,6 +51,10 @@ def saved_forecast(model, split, frame):
     path = FORECAST_DIRS[model] / f"predictions_{split}.parquet"
     if not path.is_file():
         raise FileNotFoundError(f"Missing {model} forecasts: {path}. See the Phase 4 README for the producer.")
+    if split == "test":
+        metadata = json.loads((path.parent / "metadata.json").read_text())
+        if metadata.get("model") != model or metadata.get("refit_on_train_val") is not True:
+            raise ValueError(f"{model} test forecasts require a Phase 3 refit on 2015–2019")
     saved = pd.read_parquet(path, columns=KEY + ["y", "persistence", "pred"])
     saved = saved.set_index(KEY, verify_integrity=True)
     # Reindex by station and issue time. A file with the right length can still be shuffled or stale.
@@ -72,11 +81,8 @@ def climatology(train, evaluation):
 
 
 def collect_forecasts(models, splits):
-    ridge_models = [m for m in models if m in ("Ridge", "PCA+Ridge")]
-    features = pd.read_csv(PREP / "tables/feature_list.csv").feature.tolist()
-    if ridge_models:
-        ridge_alpha = json.loads((PHASE3 / "pca/tables/ridge_alpha.json").read_text())
-    history_columns = ["month"] + (features if ridge_models else [])
+    features = pd.read_csv(PREP / "tables/feature_list.csv").feature.tolist() if "DecisionTree" in models else []
+    history_columns = ["month"]
     train = read_split("train", history_columns)
     # Same protocol as Phase 3: validation uses 2015–18; the single 2020 test uses 2015–19.
     history = {"val": train}
@@ -86,14 +92,6 @@ def collect_forecasts(models, splits):
     for split in splits:
         fit_data = history[split]
         estimators = {}
-        # Scaling, PCA and Ridge are all fitted on the history for this split only.
-        # alpha is the value Phase 3 tuned on 2019 validation MSE for that feature set.
-        for name in ridge_models:
-            steps = [StandardScaler()]
-            if name == "PCA+Ridge":
-                steps.append(PCA(n_components=0.95, random_state=42))
-            alpha = ridge_alpha["PCA95" if name == "PCA+Ridge" else "Raw"]
-            estimators[name] = make_pipeline(*steps, Ridge(alpha=alpha)).fit(fit_data[features], fit_data.y)
         if "DecisionTree" in models:
             # Only the test tree was refitted on the 2019 validation observations.
             filename = {"val": "decision_tree_val.joblib", "test": "decision_tree.joblib"}[split]

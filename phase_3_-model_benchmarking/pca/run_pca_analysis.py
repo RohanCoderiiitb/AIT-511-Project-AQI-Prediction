@@ -540,6 +540,25 @@ def main():
                 y_pred = clf.predict(eval_reps[key])
                 pred_time = round(time.time() - t1, 3)
 
+                # Save station-hour forecasts for the Phase 4B comparison and episode plots.
+                family = model_name.replace(" Regressor", "").replace(" ", "")
+                if key == "Raw":
+                    name = "Ridge" if family == "Ridge" else f"Scaled+{family}"
+                else:
+                    name = "PCA+Ridge" if (key, family) == ("PCA95", "Ridge") else f"{key}+{family}"
+                out = ROOT / "results" / name
+                out.mkdir(parents=True, exist_ok=True)
+                split = "val" if len(fit_parts) == 1 else "test"
+                evaluation = val_df if split == "val" else test_df
+                forecast = evaluation[["StationId", "Datetime", "y", "pm25_lag0"]].rename(
+                    columns={"pm25_lag0": "persistence"})
+                forecast.assign(pred=y_pred).to_parquet(out / f"predictions_{split}.parquet", index=False)
+                if split == "test":
+                    (out / "metadata.json").write_text(json.dumps({
+                        "model": name, "features": feature_cols, "refit_on_train_val": True,
+                        "validation_fit": "2015-2018", "test_fit": "2015-2019",
+                    }, indent=2))
+
                 ev = evaluate_predictions(y_eval, y_pred)
                 ev.update({
                     "Model": model_name,
