@@ -6,5 +6,5 @@ LightGBM,"{""learning_rate"": 0.02, ""num_leaves"": 31, ""max_depth"": 16, ""min
 CatBoost,"{""learning_rate"": 0.044538373392697866, ""depth"": 10, ""l2_leaf_reg"": 100, ""subsample"": 0.9, ""random_strength"": 0.37078910410502086, ""border_count"": 128}",191,False,phase_3_-model_benchmarking/boosting/results/CatBoost/metadata.json,200000
 DecisionTree,"{""max_depth"": 12, ""min_samples_leaf"": 1000}",1,False,phase_3_-model_benchmarking/decision_tree/best_params.json,200000
 RandomForest,"{""max_depth"": 20, ""min_samples_leaf"": 29, ""max_features"": 0.33, ""max_samples"": 0.3780738949775696}",50,False,phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json,200000
-Ridge,"{""alpha"": 1000.0}",1,False,phase_3_-model_benchmarking/pca/tables/ridge_alpha.json,200000
+Ridge,"{""alpha"": 0.01}",1,False,phase_3_-model_benchmarking/pca/tables/ridge_alpha.json,200000
 PCA+Ridge,"{""alpha"": 31622.776601683792, ""n_components"": 53}",1,False,phase_3_-model_benchmarking/pca/tables/ridge_alpha.json,200000

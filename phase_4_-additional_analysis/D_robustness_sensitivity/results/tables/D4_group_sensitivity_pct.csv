@@ -1,12 +1,12 @@
 condition,AdaBoost,HistGradientBoosting,XGBoost,LightGBM,CatBoost,DecisionTree,RandomForest,Ridge,PCA+Ridge
-calendar (target time) [permuted],0.362,2.496,2.219,1.664,3.228,0.244,0.797,2.826,1.744
-PM2.5 lags [noise 20% (multiplicative)],2.293,1.357,1.079,0.8,1.367,2.441,1.137,0.671,0.441
-"weather (observed, up to t) [noise 0.2 sd (additive)]",0.486,1.311,3.04,1.838,2.101,0.092,0.342,0.989,0.108
-location [permuted],0.238,1.096,0.601,0.485,1.181,0.153,0.38,0.847,0.461
-festivals (target date) [permuted],0.32,0.577,0.807,0.5,1.319,0.091,0.137,0.906,0.516
-PM2.5 rolling [noise 20% (multiplicative)],0.439,0.133,0.205,0.135,0.212,0.82,0.142,0.345,0.093
-fires (past 24-72 h) [noise 20% (multiplicative)],0.05,0.211,0.092,0.073,0.083,0.012,-0.015,0.181,0.002
-missing flags [permuted],0.035,0.086,0.041,0.035,0.015,0.0,0.015,0.264,0.16
-other pollutants [noise 20% (multiplicative)],0.008,-0.003,0.033,-0.013,-0.002,0.001,0.028,0.103,0.056
-PM2.5 change [noise 20% (multiplicative)],0.003,0.001,0.001,0.002,0.0,0.0,-0.003,0.009,0.01
+calendar (target time) [permuted],0.362,2.496,2.219,1.664,3.228,0.244,0.797,3.2,1.744
+PM2.5 lags [noise 20% (multiplicative)],2.293,1.357,1.079,0.8,1.367,2.441,1.137,0.701,0.441
+"weather (observed, up to t) [noise 0.2 sd (additive)]",0.486,1.311,3.04,1.838,2.101,0.092,0.342,1.327,0.108
+location [permuted],0.238,1.096,0.601,0.485,1.181,0.153,0.38,1.007,0.461
+festivals (target date) [permuted],0.32,0.577,0.807,0.5,1.319,0.091,0.137,0.968,0.516
+PM2.5 rolling [noise 20% (multiplicative)],0.439,0.133,0.205,0.135,0.212,0.82,0.142,0.605,0.093
+fires (past 24-72 h) [noise 20% (multiplicative)],0.05,0.211,0.092,0.073,0.083,0.012,-0.015,0.217,0.002
+missing flags [permuted],0.035,0.086,0.041,0.035,0.015,0.0,0.015,0.267,0.16
+other pollutants [noise 20% (multiplicative)],0.008,-0.003,0.033,-0.013,-0.002,0.001,0.028,0.104,0.056
+PM2.5 change [noise 20% (multiplicative)],0.003,0.001,0.001,0.002,0.0,0.0,-0.003,0.01,0.01
 fault flags [permuted],0.0,0.0,-0.0,0.0,0.0,0.0,0.0,0.006,0.005
