@@ -1,16 +1,16 @@
-Model,Feature_Set,Dimensions,Fit_Time_sec,Inference_Time_sec,Val_MAE,Val_F1
-Ridge Regressor,Raw Features,93,7.44,0.023,29.024,0.7765
-Decision Tree,Raw Features,93,50.4,0.118,29.407,0.7678
-Random Forest,Raw Features,93,81.49,0.91,27.95,0.7801
-XGBoost,Raw Features,93,31.51,0.667,27.284,0.7813
-AdaBoost,Raw Features,93,254.49,1.097,28.664,0.7729
-Ridge Regressor,PCA-90% (42 comps),42,0.19,0.047,29.349,0.778
-Decision Tree,PCA-90% (42 comps),42,43.12,0.066,30.75,0.754
-Random Forest,PCA-90% (42 comps),42,76.5,0.926,29.637,0.7693
-XGBoost,PCA-90% (42 comps),42,21.14,1.569,29.406,0.7715
-AdaBoost,PCA-90% (42 comps),42,205.59,0.83,30.425,0.7579
-Ridge Regressor,PCA-95% (53 comps),53,0.26,0.062,29.123,0.7782
-Decision Tree,PCA-95% (53 comps),53,56.7,0.09,30.736,0.754
-Random Forest,PCA-95% (53 comps),53,114.9,0.836,29.687,0.7689
-XGBoost,PCA-95% (53 comps),53,24.77,0.753,29.429,0.7721
-AdaBoost,PCA-95% (53 comps),53,266.77,0.808,30.474,0.7571
+Model,Feature_Set,Dimensions,Prep_Fit_Time_sec,Fit_Time_sec,End_To_End_Fit_sec,Prep_Eval_Time_sec,Inference_Time_sec,End_To_End_Predict_sec,Val_MAE,Val_F1
+Ridge Regressor,Raw Features,93,2.63,12.83,15.46,1.052,0.145,1.197,29.024,0.7765
+Decision Tree,Raw Features,93,2.63,146.34,148.97,1.052,0.277,1.329,29.407,0.7678
+Random Forest,Raw Features,93,2.63,212.07,214.7,1.052,1.425,2.477,27.968,0.7802
+XGBoost,Raw Features,93,2.63,43.93,46.56,1.052,1.39,2.442,27.331,0.7823
+AdaBoost,Raw Features,93,2.63,629.15,631.78,1.052,4.623,5.675,28.728,0.7708
+Ridge Regressor,PCA-90% (42 comps),42,3.53,0.61,4.14,1.318,0.094,1.412,29.349,0.778
+Decision Tree,PCA-90% (42 comps),42,3.53,183.31,186.84,1.318,0.199,1.517,30.745,0.7537
+Random Forest,PCA-90% (42 comps),42,3.53,126.22,129.75,1.318,0.908,2.226,29.633,0.7687
+XGBoost,PCA-90% (42 comps),42,3.53,31.56,35.09,1.318,1.387,2.705,29.685,0.7707
+AdaBoost,PCA-90% (42 comps),42,3.53,672.03,675.56,1.318,3.624,4.942,30.487,0.7567
+Ridge Regressor,PCA-95% (53 comps),53,3.56,1.05,4.61,1.327,0.464,1.791,29.123,0.7782
+Decision Tree,PCA-95% (53 comps),53,3.56,240.79,244.35,1.327,0.239,1.566,30.734,0.7537
+Random Forest,PCA-95% (53 comps),53,3.56,249.52,253.08,1.327,1.635,2.962,29.631,0.7695
+XGBoost,PCA-95% (53 comps),53,3.56,55.89,59.45,1.327,2.038,3.365,29.524,0.7708
+AdaBoost,PCA-95% (53 comps),53,3.56,496.53,500.09,1.327,2.101,3.428,30.439,0.758

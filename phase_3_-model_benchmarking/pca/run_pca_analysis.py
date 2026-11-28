@@ -119,6 +119,7 @@ def run_statistical_suitability_tests(X_train, feature_names):
     
     # 2. Kaiser-Meyer-Olkin (KMO) Measure of Sampling Adequacy
     # Measures proportion of variance among variables that might be common variance
+    R_orig = R.copy()  # Preserve untouched correlation matrix for condition number
     R_reg = 0.999 * R + 0.001 * np.eye(p)
     invR = np.linalg.inv(R_reg)
     diag_inv = np.diag(invR)
@@ -140,8 +141,8 @@ def run_statistical_suitability_tests(X_train, feature_names):
         kmo_rating = "Mediocre"
         
     # 3. Condition Number (assess multicollinearity)
-    # Using eigenvalues of correlation matrix
-    eigs = np.linalg.eigvalsh(R)
+    # Using eigenvalues of the untouched correlation matrix
+    eigs = np.linalg.eigvalsh(R_orig)
     eigs = np.sort(eigs)[::-1]
     e_max = float(eigs[0])
     e_min = float(eigs[-1])
@@ -156,6 +157,21 @@ def run_statistical_suitability_tests(X_train, feature_names):
     df_tests.to_csv(TABLES_DIR / "statistical_suitability.csv", index=False)
     print(df_tests.to_string(index=False))
     return df_tests
+
+
+def stratified_idx(df_part, n_rows, seed=42):
+    """Station x month stratified positional sample of df_part."""
+    if len(df_part) <= n_rows:
+        return np.arange(len(df_part))
+    frac = n_rows / len(df_part)
+    keys = df_part[["StationId"]].copy()
+    keys["_m"] = pd.to_datetime(df_part["Datetime"]).dt.month
+    keys["_pos"] = np.arange(len(df_part))
+    return (
+        keys.groupby(["StationId", "_m"], sort=False)["_pos"]
+        .apply(lambda s: s.sample(n=max(1, int(round(len(s) * frac))), random_state=seed))
+        .to_numpy()
+    )
 
 
 # ---------------------------------------------------------
@@ -274,16 +290,19 @@ def main():
     # -----------------------------------------------------
     # Reconstruction Error (MSE vs number of components)
     # -----------------------------------------------------
-    print("\n--- 4. Computing Reconstruction Error Curve on Validation Set ---")
+    print("\n--- 4. Computing Reconstruction Error Curve on Validation Set (all rows, batched) ---")
     recon_comps = [1, 5, 10, 15, 20, 25, 30, 42, 53, 70, 93]
-    recon_errors = []
-    # Use subset of validation set for fast computation of Frobenius norm
-    val_sub = X_val_scaled[:50000]
-    for k in recon_comps:
-        X_k = pca_full.transform(val_sub)[:, :k]
-        X_rec = np.dot(X_k, pca_full.components_[:k, :])
-        mse_recon = float(np.mean((val_sub - X_rec) ** 2))
-        recon_errors.append({"Components": k, "Reconstruction_MSE": round(mse_recon, 4)})
+    sse_by_k = {k: 0.0 for k in recon_comps}
+    batch_size = 100_000
+    for start in range(0, len(X_val_scaled), batch_size):
+        batch = X_val_scaled[start:start + batch_size]
+        scores_full = pca_full.transform(batch)
+        for k in recon_comps:
+            X_rec = np.dot(scores_full[:, :k], pca_full.components_[:k, :])
+            sse_by_k[k] += float(np.sum((batch - X_rec) ** 2))
+    total_elems = float(X_val_scaled.size)
+    recon_errors = [{"Components": k, "Reconstruction_MSE": round(sse_by_k[k] / total_elems, 4)}
+                    for k in recon_comps]
     df_recon = pd.DataFrame(recon_errors)
     df_recon.to_csv(TABLES_DIR / "reconstruction_error.csv", index=False)
     
@@ -353,9 +372,10 @@ def main():
     plt.savefig(FIGS_DIR / "04_pc1_pc2_loadings_bar.png")
     plt.close()
     
-    # 5. 2D Class Separation Plot in PC Space
-    X_val_pca_2d = pca_full.transform(X_val_scaled[:15000])[:, :2]
-    val_labels = (y_val[:15000] > 90.0).astype(int)
+    # 5. 2D Class Separation Plot in PC Space (seeded station x month stratified sample)
+    plot_idx = stratified_idx(val_df, 15000, seed=42)
+    X_val_pca_2d = pca_full.transform(X_val_scaled[plot_idx])[:, :2]
+    val_labels = (y_val[plot_idx] > 90.0).astype(int)
     
     fig, ax = plt.subplots(figsize=(9, 7), dpi=300)
     scatter = ax.scatter(X_val_pca_2d[val_labels == 0, 0], X_val_pca_2d[val_labels == 0, 1],
@@ -401,40 +421,39 @@ def main():
 
     def load_meta(rel_path):
         p = PROJECT_ROOT / rel_path
-        return json.loads(p.read_text()) if p.exists() else {}
+        if not p.exists():
+            raise FileNotFoundError(f"Required Phase 3 metadata not found: {p}")
+        return json.loads(p.read_text())
 
-    # Tuned Random Forest (trees_and_pca). Uses the tuned tree count, not a cap.
+    # Tuned Random Forest (trees_and_pca). Fails loudly if metadata is missing.
     rf_meta = load_meta("phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json")
-    if rf_meta:
-        rf_p = rf_meta.get("best_params", {})
-        rf_trees = rf_meta.get("n_trees", 100)
-        print(f"Incorporating tuned RandomForest: {rf_p} (trees={rf_trees})")
-        rf_model_fn = lambda: RandomForestRegressor(
-            n_estimators=rf_trees,
-            max_depth=rf_p.get("max_depth", 20),
-            min_samples_leaf=rf_p.get("min_samples_leaf", 29),
-            max_features=rf_p.get("max_features", 0.33),
-            max_samples=rf_p.get("max_samples", 0.3780738949775696),
-            random_state=42,
-            n_jobs=-1
-        )
-    else:
-        rf_model_fn = lambda: RandomForestRegressor(n_estimators=25, max_depth=12, max_features="sqrt", min_samples_leaf=20, random_state=42, n_jobs=-1)
+    rf_p = rf_meta["best_params"]
+    rf_trees = rf_meta["n_trees"]
+    print(f"Incorporating tuned RandomForest: {rf_p} (trees={rf_trees})")
+    rf_model_fn = lambda: RandomForestRegressor(
+        n_estimators=rf_trees,
+        max_depth=rf_p["max_depth"],
+        min_samples_leaf=rf_p["min_samples_leaf"],
+        max_features=rf_p["max_features"],
+        max_samples=rf_p["max_samples"],
+        random_state=42,
+        n_jobs=-1
+    )
 
-    # Tuned XGBoost (boosting)
+    # Tuned XGBoost (boosting). Fails loudly if metadata is missing.
     xgb_meta = load_meta("phase_3_-model_benchmarking/boosting/results/XGBoost/metadata.json")
-    xgb_p = xgb_meta.get("best_params", {})
-    xgb_trees = xgb_meta.get("n_trees", 199)
+    xgb_p = xgb_meta["best_params"]
+    xgb_trees = xgb_meta["n_trees"]
     print(f"Incorporating tuned XGBoost: {xgb_p} (trees={xgb_trees})")
     xgb_model_fn = lambda: XGBRegressor(
         n_estimators=xgb_trees,
-        learning_rate=xgb_p.get("learning_rate", 0.0705),
-        max_depth=xgb_p.get("max_depth", 6),
-        min_child_weight=xgb_p.get("min_child_weight", 80.0),
-        subsample=xgb_p.get("subsample", 0.63),
-        colsample_bytree=xgb_p.get("colsample_bytree", 0.943),
-        reg_lambda=xgb_p.get("reg_lambda", 2.198),
-        gamma=xgb_p.get("gamma", 1.688),
+        learning_rate=xgb_p["learning_rate"],
+        max_depth=xgb_p["max_depth"],
+        min_child_weight=xgb_p["min_child_weight"],
+        subsample=xgb_p["subsample"],
+        colsample_bytree=xgb_p["colsample_bytree"],
+        reg_lambda=xgb_p["reg_lambda"],
+        gamma=xgb_p["gamma"],
         tree_method="hist",
         n_jobs=-1,
         random_state=42,
@@ -442,19 +461,19 @@ def main():
 
     # Tuned AdaBoost (boosting). Trains on a stratified subsample of the fit data, as in the boosting pipeline.
     ada_meta = load_meta("phase_3_-model_benchmarking/boosting/results/AdaBoost/metadata.json")
-    ada_p = ada_meta.get("best_params", {})
-    ada_trees = ada_meta.get("n_trees", 50)
-    ada_rows = int(ada_meta.get("train_rows_used", 300000))
+    ada_p = ada_meta["best_params"]
+    ada_trees = ada_meta["n_trees"]
+    ada_rows = int(ada_meta["train_rows_used"])
     print(f"Incorporating tuned AdaBoost: {ada_p} (trees={ada_trees}, train_rows={ada_rows:,})")
     ada_model_fn = lambda: AdaBoostRegressor(
         estimator=DecisionTreeRegressor(
-            max_depth=ada_p.get("max_depth", 8),
-            min_samples_leaf=ada_p.get("min_samples_leaf", 59),
+            max_depth=ada_p["max_depth"],
+            min_samples_leaf=ada_p["min_samples_leaf"],
             random_state=42,
         ),
         n_estimators=ada_trees,
-        learning_rate=ada_p.get("learning_rate", 0.01414),
-        loss=ada_p.get("loss", "square"),
+        learning_rate=ada_p["learning_rate"],
+        loss=ada_p["loss"],
         random_state=42,
     )
 
@@ -481,31 +500,39 @@ def main():
 
     def fit_representations(X_fit):
         """Fit StandardScaler and both PCA variants on X_fit only.
-        Returns the transformed fit matrices and a function that applies the same fitted transforms to new data."""
+        Returns (fit_reps, transform_fn, prep_fit_times_sec) where prep_fit_times_sec records
+        per-variant preprocessing time (scaler fit+transform, plus PCA fit+transform for PCA variants)."""
+        t0 = time.time()
         scaler_f = StandardScaler().fit(X_fit)
         Z_fit = scaler_f.transform(X_fit)
+        t_raw = time.time() - t0
+
+        t1 = time.time()
         pca90_f = PCA(n_components=k90_count, random_state=42).fit(Z_fit)
+        Z90_fit = pca90_f.transform(Z_fit)
+        t_pca90 = t_raw + (time.time() - t1)
+
+        t2 = time.time()
         pca95_f = PCA(n_components=k95_count, random_state=42).fit(Z_fit)
+        Z95_fit = pca95_f.transform(Z_fit)
+        t_pca95 = t_raw + (time.time() - t2)
+
+        prep_fit_times = {"Raw": round(t_raw, 2), "PCA90": round(t_pca90, 2), "PCA95": round(t_pca95, 2)}
 
         def transform(X):
+            ts = time.time()
             Z = scaler_f.transform(X)
-            return {"Raw": Z, "PCA90": pca90_f.transform(Z), "PCA95": pca95_f.transform(Z)}
+            tr_raw = time.time() - ts
+            t90s = time.time()
+            Z90 = pca90_f.transform(Z)
+            tr_90 = tr_raw + (time.time() - t90s)
+            t95s = time.time()
+            Z95 = pca95_f.transform(Z)
+            tr_95 = tr_raw + (time.time() - t95s)
+            prep_eval_times = {"Raw": round(tr_raw, 3), "PCA90": round(tr_90, 3), "PCA95": round(tr_95, 3)}
+            return {"Raw": Z, "PCA90": Z90, "PCA95": Z95}, prep_eval_times
 
-        return transform(X_fit), transform
-
-    def stratified_idx(df_fit, n_rows):
-        """Station x month stratified positional sample of df_fit, same scheme as the boosting pipeline."""
-        if len(df_fit) <= n_rows:
-            return np.arange(len(df_fit))
-        frac = n_rows / len(df_fit)
-        keys = df_fit[["StationId"]].copy()
-        keys["_m"] = pd.to_datetime(df_fit["Datetime"]).dt.month
-        keys["_pos"] = np.arange(len(df_fit))
-        return (
-            keys.groupby(["StationId", "_m"], sort=False)["_pos"]
-            .apply(lambda s: s.sample(n=max(1, int(round(len(s) * frac))), random_state=42))
-            .to_numpy()
-        )
+        return {"Raw": Z_fit, "PCA90": Z90_fit, "PCA95": Z95_fit}, transform, prep_fit_times
 
     def ada_index(fit_parts):
         """AdaBoost rows, sampled as in 01_adaboost.py: ada_rows of train, and for the train + val refit
@@ -519,13 +546,15 @@ def main():
         return np.concatenate(idx)
 
     def run_benchmark(X_fit, y_fit, fit_parts, X_eval, y_eval, split_label, fit_label, predict_col):
-        fit_reps, transform = fit_representations(X_fit)
-        eval_reps = transform(X_eval)
+        fit_reps, transform, prep_fit_times = fit_representations(X_fit)
+        eval_reps, prep_eval_times = transform(X_eval)
         ada_idx = ada_index(fit_parts)
         print(f"  AdaBoost fit rows: {len(ada_idx):,} of {len(y_fit):,}")
         records = []
         for feat_name, key, dims in VARIANTS:
-            print(f"\nEvaluating with: {feat_name} ({dims} dimensions), fit on {fit_label}, scored on {split_label}...")
+            prep_fit_s = prep_fit_times[key]
+            prep_eval_s = prep_eval_times[key]
+            print(f"\nEvaluating with: {feat_name} ({dims} dimensions, prep={prep_fit_s}s), fit on {fit_label}, scored on {split_label}...")
             for model_name, model_fn in models_dict.items():
                 print(f"  Training {model_name}...")
                 clf = Ridge(alpha=ridge_alpha[key], random_state=42) if model_name == "Ridge Regressor" else model_fn()
@@ -566,8 +595,12 @@ def main():
                     "Dimensions": dims,
                     "Split": split_label,
                     "Fit_Data": fit_label,
+                    "Prep_Fit_Time_sec": prep_fit_s,
                     "Fit_Time_sec": fit_time,
+                    "End_To_End_Fit_sec": round(prep_fit_s + fit_time, 2),
+                    "Prep_Eval_Time_sec": prep_eval_s,
                     predict_col: pred_time,
+                    "End_To_End_Predict_sec": round(prep_eval_s + pred_time, 3),
                 })
                 records.append(ev)
                 print(f"    MAE: {ev['MAE']} | Warn F1: {ev['warn_F1']} | Fit Time: {fit_time}s")
@@ -577,8 +610,8 @@ def main():
     # separately for each feature set, then held fixed for the train+val refit. 4B reads ridge_alpha.json.
     print("\n--- 5b. Tuning Ridge alpha on validation MSE (fit on train 2015-18, score 2019) ---")
     ALPHAS = np.logspace(-2, 5, 15)
-    tr_reps, transform_tr = fit_representations(X_train)
-    va_reps = transform_tr(X_val)
+    tr_reps, transform_tr, _ = fit_representations(X_train)
+    va_reps, _ = transform_tr(X_val)
     sweep, ridge_alpha = [], {}
     for feat_name, key, dims in VARIANTS:
         for a in ALPHAS:
@@ -628,8 +661,12 @@ def main():
         "Model": eff_src["Model"].values,
         "Feature_Set": eff_src["Feature_Set"].values,
         "Dimensions": eff_src["Dimensions"].values,
+        "Prep_Fit_Time_sec": eff_src["Prep_Fit_Time_sec"].values,
         "Fit_Time_sec": eff_src["Fit_Time_sec"].values,
+        "End_To_End_Fit_sec": eff_src["End_To_End_Fit_sec"].values,
+        "Prep_Eval_Time_sec": eff_src["Prep_Eval_Time_sec"].values,
         "Inference_Time_sec": eff_src["Val_Predict_sec"].values,
+        "End_To_End_Predict_sec": eff_src["End_To_End_Predict_sec"].values,
         "Val_MAE": eff_src["MAE"].values,
         "Val_F1": eff_src["warn_F1"].values,
     })
