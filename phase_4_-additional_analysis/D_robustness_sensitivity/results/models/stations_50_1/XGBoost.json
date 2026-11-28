@@ -1,0 +1,17 @@
+{
+  "model": "XGBoost",
+  "train_rows": 199985,
+  "train_seconds": 2.652587302029133,
+  "params_source": "phase_3_-model_benchmarking/boosting/results/XGBoost/metadata.json",
+  "n_trees": 209,
+  "params": {
+    "learning_rate": 0.028806416907329054,
+    "max_depth": 10,
+    "min_child_weight": 2.8140859848751103,
+    "subsample": 0.6,
+    "colsample_bytree": 0.5908154845237732,
+    "reg_lambda": 100,
+    "gamma": 1000
+  },
+  "device": "cuda"
+}

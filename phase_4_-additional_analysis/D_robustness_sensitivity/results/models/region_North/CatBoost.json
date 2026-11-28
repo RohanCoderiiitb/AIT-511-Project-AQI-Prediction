@@ -1,0 +1,16 @@
+{
+  "model": "CatBoost",
+  "train_rows": 199989,
+  "train_seconds": 1.753315200097859,
+  "params_source": "phase_3_-model_benchmarking/boosting/results/CatBoost/metadata.json",
+  "n_trees": 191,
+  "params": {
+    "learning_rate": 0.044538373392697866,
+    "depth": 10,
+    "l2_leaf_reg": 100,
+    "subsample": 0.9,
+    "random_strength": 0.37078910410502086,
+    "border_count": 128
+  },
+  "device": "cuda"
+}
