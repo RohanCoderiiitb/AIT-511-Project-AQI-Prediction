@@ -1,32 +1,32 @@
-torch 2.15.0+cpu | device for metrics: cpu | CUDA for boosting: False
+torch 2.15.0 | device for metrics: mps | CUDA for boosting: False
 train:   841,996 rows   2015-01-08 -> 2018-12-31
 val  :   678,713 rows   2019-01-02 -> 2019-12-31
 test :   391,681 rows   2020-01-02 -> 2020-06-30
 features: 93
 
 [RandomForest] tuning: 10 random trials
-  trial  0  val MAE  28.672  ( 40.2s)  <- best so far
-  trial  1  val MAE  28.410  ( 39.5s)  <- best so far
-  trial  2  val MAE  28.239  ( 43.6s)  <- best so far
-  trial  3  val MAE  28.762  ( 10.0s)
-  trial  4  val MAE  28.674  ( 11.6s)
-  trial  5  val MAE  28.376  ( 44.0s)
-  trial  6  val MAE  28.341  ( 42.5s)
-  trial  7  val MAE  28.576  (  8.8s)
-  trial  8  val MAE  28.361  ( 65.1s)
-  trial  9  val MAE  28.757  ( 25.4s)
-[RandomForest] best params: {'max_depth': 20, 'min_samples_leaf': 29, 'max_features': 0.33, 'max_samples': 0.3780738949775696}  {'trees': 60}
+  trial  0  val MSE   2678.28  val MAE  28.672  (  6.0s)  <- best so far
+  trial  1  val MSE   2637.18  val MAE  28.410  (  6.1s)  <- best so far
+  trial  2  val MSE   2611.10  val MAE  28.239  (  6.8s)  <- best so far
+  trial  3  val MSE   2673.63  val MAE  28.762  (  1.6s)
+  trial  4  val MSE   2660.60  val MAE  28.674  (  1.8s)
+  trial  5  val MSE   2638.05  val MAE  28.376  (  6.9s)
+  trial  6  val MSE   2638.53  val MAE  28.341  (  6.5s)
+  trial  7  val MSE   2658.52  val MAE  28.576  (  1.3s)
+  trial  8  val MSE   2640.96  val MAE  28.361  (  9.6s)
+  trial  9  val MSE   2690.10  val MAE  28.757  (  3.8s)
+[RandomForest] best params: {'max_depth': 20, 'min_samples_leaf': 29, 'max_features': 0.33, 'max_samples': 0.3780738949775696}  {'trees': 60, 'val_MAE': 28.239177703857422}
 
 [RandomForest] growing the forest on 841,996 train rows
-    25 trees  val MAE  28.049  (    97s so far)
-    50 trees  val MAE  27.970  (   194s so far)
-   100 trees  val MAE  27.910  (   386s so far)
-   150 trees  val MAE  27.902  (   589s so far)
-   200 trees  val MAE  27.891  (   783s so far)
-[RandomForest] chosen: 100 trees (train time for those: 386s)
+    25 trees  val MSE   2568.85  val MAE  28.049  (    17s so far)
+    50 trees  val MSE   2551.99  val MAE  27.970  (    37s so far)
+   100 trees  val MSE   2544.13  val MAE  27.910  (    79s so far)
+   150 trees  val MSE   2542.12  val MAE  27.902  (   121s so far)
+   200 trees  val MSE   2540.44  val MAE  27.891  (   160s so far)
+[RandomForest] chosen: 50 trees (train time for those: 37s)
 
-[RandomForest] results (saved to trees_and_pca/results/RandomForest)
+[RandomForest] results (saved to /Users/rohankamath/Desktop/IIIT-Bangalore/Projects/Course-Projects/AIT-511-Project-AQI-Prediction/phase_3_-model_benchmarking/trees_and_pca/results/RandomForest)
 split    MAE   RMSE    R2  MAE_top10pct  skill_vs_persistence  warn_F1  PR_AUC
-train 24.805 45.937 0.766        76.243                 0.286    0.849   0.927
-  val 27.910 50.439 0.649        89.343                 0.124    0.781   0.849
- test 20.114 31.887 0.645        51.226                 0.123    0.709   0.772
+train 24.855 45.989 0.766        76.334                 0.284    0.849   0.927
+  val 27.970 50.517 0.648        89.302                 0.122    0.780   0.848
+ test 20.164 31.959 0.643        51.247                 0.120    0.709   0.772

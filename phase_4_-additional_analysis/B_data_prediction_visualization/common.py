@@ -1,5 +1,6 @@
 """Load Phase 2 observations and align Phase 3 forecasts for the 24-hour task."""
 
+import json
 import os
 from pathlib import Path
 
@@ -70,17 +71,26 @@ def climatology(train, evaluation):
 def collect_forecasts(models, splits):
     ridge_models = [m for m in models if m in ("Ridge", "PCA+Ridge")]
     features = pd.read_csv(PREP / "tables/feature_list.csv").feature.tolist()
-    train = read_split("train", ["month"] + (features if ridge_models else []))
-    estimators = {}
-    # Fit the Phase 3 Ridge variants on 2015–18 only, including scaling and PCA.
-    for name in ridge_models:
-        steps = [StandardScaler()]
-        if name == "PCA+Ridge":
-            steps.append(PCA(n_components=0.95, random_state=42))
-        estimators[name] = make_pipeline(*steps, Ridge(alpha=100)).fit(train[features], train.y)
-    train = train[["City", "month", "y"]]
+    if ridge_models:
+        ridge_alpha = json.loads((PHASE3 / "pca/tables/ridge_alpha.json").read_text())
+    history_columns = ["month"] + (features if ridge_models else [])
+    train = read_split("train", history_columns)
+    # Same protocol as Phase 3: validation uses 2015–18; the single 2020 test uses 2015–19.
+    history = {"val": train}
+    if "test" in splits:
+        history["test"] = pd.concat([train, read_split("val", history_columns)])
     frames = {}
     for split in splits:
+        fit_data = history[split]
+        estimators = {}
+        # Scaling, PCA and Ridge are all fitted on the history for this split only.
+        # alpha is the value Phase 3 tuned on 2019 validation MSE for that feature set.
+        for name in ridge_models:
+            steps = [StandardScaler()]
+            if name == "PCA+Ridge":
+                steps.append(PCA(n_components=0.95, random_state=42))
+            alpha = ridge_alpha["PCA95" if name == "PCA+Ridge" else "Raw"]
+            estimators[name] = make_pipeline(*steps, Ridge(alpha=alpha)).fit(fit_data[features], fit_data.y)
         if "DecisionTree" in models:
             # Only the test tree was refitted on the 2019 validation observations.
             filename = {"val": "decision_tree_val.joblib", "test": "decision_tree.joblib"}[split]
@@ -89,7 +99,7 @@ def collect_forecasts(models, splits):
         data = read_split(split, columns)
         frame = data[["City", "y"]].copy()
         frame["Persistence"] = data.pm25_lag0
-        frame["Climatology"] = climatology(train, data[["City", "month"]])
+        frame["Climatology"] = climatology(fit_data[["City", "month", "y"]], data[["City", "month"]])
         for model in models:
             if model in FORECAST_DIRS:
                 frame[model] = saved_forecast(model, split, frame)

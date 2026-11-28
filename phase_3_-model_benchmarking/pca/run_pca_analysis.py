@@ -458,9 +458,16 @@ def main():
         random_state=42,
     )
 
+    # Tuned Decision Tree (decision_tree/best_params.json, selected on validation MSE).
+    dt_path = PROJECT_ROOT / "phase_3_-model_benchmarking/decision_tree/best_params.json"
+    dt_p = json.loads(dt_path.read_text())   # fails loudly if the tree benchmark has not been run
+    print(f"Incorporating tuned Decision Tree: {dt_p}")
+    dt_model_fn = lambda: DecisionTreeRegressor(max_depth=dt_p["max_depth"],
+                                                min_samples_leaf=dt_p["min_samples_leaf"], random_state=42)
+
     models_dict = {
-        "Ridge Regressor": lambda: Ridge(alpha=100.0, random_state=42),
-        "Decision Tree": lambda: DecisionTreeRegressor(max_depth=13, min_samples_leaf=1000, random_state=42),
+        "Ridge Regressor": None,   # built per feature set with the alpha tuned on validation MSE (below)
+        "Decision Tree": dt_model_fn,
         "Random Forest": rf_model_fn,
         "XGBoost": xgb_model_fn,
         "AdaBoost": ada_model_fn,
@@ -500,16 +507,28 @@ def main():
             .to_numpy()
         )
 
-    def run_benchmark(X_fit, y_fit, df_fit, X_eval, y_eval, split_label, fit_label, predict_col):
+    def ada_index(fit_parts):
+        """AdaBoost rows, sampled as in 01_adaboost.py: ada_rows of train, and for the train + val refit
+        the same share of val rows (int(share * len(val))), so the refit grows with the data."""
+        share = ada_rows / len(fit_parts[0])
+        idx, offset = [], 0
+        for i, part in enumerate(fit_parts):
+            n = ada_rows if i == 0 else int(share * len(part))
+            idx.append(stratified_idx(part, n) + offset)
+            offset += len(part)
+        return np.concatenate(idx)
+
+    def run_benchmark(X_fit, y_fit, fit_parts, X_eval, y_eval, split_label, fit_label, predict_col):
         fit_reps, transform = fit_representations(X_fit)
         eval_reps = transform(X_eval)
-        ada_idx = stratified_idx(df_fit, ada_rows)
+        ada_idx = ada_index(fit_parts)
+        print(f"  AdaBoost fit rows: {len(ada_idx):,} of {len(y_fit):,}")
         records = []
         for feat_name, key, dims in VARIANTS:
             print(f"\nEvaluating with: {feat_name} ({dims} dimensions), fit on {fit_label}, scored on {split_label}...")
             for model_name, model_fn in models_dict.items():
                 print(f"  Training {model_name}...")
-                clf = model_fn()
+                clf = Ridge(alpha=ridge_alpha[key], random_state=42) if model_name == "Ridge Regressor" else model_fn()
                 t0 = time.time()
                 if model_name == "AdaBoost":
                     clf.fit(fit_reps[key][ada_idx], y_fit[ada_idx])
@@ -535,6 +554,30 @@ def main():
                 print(f"    MAE: {ev['MAE']} | Warn F1: {ev['warn_F1']} | Fit Time: {fit_time}s")
         return records
 
+    # Ridge alpha: tuned on validation MSE like every other model (fit on train 2015-18, score 2019),
+    # separately for each feature set, then held fixed for the train+val refit. 4B reads ridge_alpha.json.
+    print("\n--- 5b. Tuning Ridge alpha on validation MSE (fit on train 2015-18, score 2019) ---")
+    ALPHAS = np.logspace(-2, 5, 15)
+    tr_reps, transform_tr = fit_representations(X_train)
+    va_reps = transform_tr(X_val)
+    sweep, ridge_alpha = [], {}
+    for feat_name, key, dims in VARIANTS:
+        for a in ALPHAS:
+            pred = Ridge(alpha=a, random_state=42).fit(tr_reps[key], y_train).predict(va_reps[key])
+            sweep.append({"Feature_Set": feat_name, "key": key, "alpha": a,
+                          "val_MSE": float(np.mean((pred - y_val) ** 2)),
+                          "val_MAE": float(np.mean(np.abs(pred - y_val)))})
+        rows_k = [r for r in sweep if r["key"] == key]
+        best = min(rows_k, key=lambda r: r["val_MSE"])
+        ridge_alpha[key] = float(best["alpha"])
+        for r in rows_k:
+            r["chosen"] = r is best
+        edge = " (EDGE OF GRID)" if best["alpha"] in (ALPHAS[0], ALPHAS[-1]) else ""
+        print(f"  {feat_name}: alpha = {best['alpha']:.4g}  val MSE {best['val_MSE']:.2f}{edge}")
+    pd.DataFrame(sweep).to_csv(TABLES_DIR / "ridge_alpha_sweep.csv", index=False)
+    (TABLES_DIR / "ridge_alpha.json").write_text(json.dumps(ridge_alpha, indent=2) + "\n")
+    del tr_reps, va_reps
+
     # Persistence baseline (t+24h = t)
     p_val_persist = val_df["pm25_lag0"].values.astype(np.float64)
     p_test_persist = test_df["pm25_lag0"].values.astype(np.float64)
@@ -546,15 +589,14 @@ def main():
 
     print("\n--- 6a. VALIDATION protocol: fit on train (2015-18), score 2019 ---")
     val_results = [res_val_pers] + run_benchmark(
-        X_train, y_train, train_df, X_val, y_val,
+        X_train, y_train, [train_df], X_val, y_val,
         split_label="Val (2019)", fit_label="train 2015-18", predict_col="Val_Predict_sec")
 
     print("\n--- 6b. TEST protocol: refit on train+val (2015-19), score 2020 H1 once ---")
     X_trainval = np.vstack([X_train, X_val])
     y_trainval = np.concatenate([y_train, y_val])
-    trainval_df = pd.concat([train_df, val_df], ignore_index=True)
     test_results = [res_test_pers] + run_benchmark(
-        X_trainval, y_trainval, trainval_df, X_test, y_test,
+        X_trainval, y_trainval, [train_df, val_df], X_test, y_test,
         split_label="Test (2020 H1)", fit_label="train+val 2015-19", predict_col="Test_Predict_sec")
 
     # Save benchmark tables

@@ -6,8 +6,11 @@ The shared settings and helpers below are copied unchanged from ../boosting/.
 A random forest grows many deep trees, each on a random bootstrap sample of the rows and with a
 random subset of features at each split, and averages them. Averaging cancels much of the
 overfitting a single tree shows. Unlike boosting, extra trees never make it worse, they only
-stop helping, so the tree count is chosen as the smallest count within 0.25% of the best val MAE
+stop helping, so the tree count is chosen as the smallest count within 0.5% of the best val MSE
 (trees are added in steps with warm_start, so nothing is trained twice).
+
+Model selection uses validation MSE, the same as the boosting and decision tree scripts: it is the
+loss the trees minimise (squared error), and it weights the large misses on polluted days.
 
 Memory / time: each tree sees a share of the rows (max_samples, tuned between 20% and 50%), and
 leaves hold at least 20 hours. All 842k train rows are still used across the forest. If your
@@ -131,6 +134,10 @@ def mae(y, p):
     return float((_t(p) - _t(y)).abs().mean())
 
 
+def mse(y, p):
+    return float(((_t(p) - _t(y)) ** 2).mean())
+
+
 def average_precision(labels, scores):
     """PR-AUC (average precision), same definition as sklearn's average_precision_score.
 
@@ -234,7 +241,7 @@ def sample_params(space, gen):
 
 
 def random_search(name, space, n_trials, run_trial, seed=SEED):
-    """Try n_trials random settings. run_trial(params) must return (val_MAE, extra_info_dict).
+    """Try n_trials random settings. run_trial(params) must return (val_MSE, extra_info_dict).
 
     Returns the best params, its extra info, and a log of every trial.
     """
@@ -245,11 +252,11 @@ def random_search(name, space, n_trials, run_trial, seed=SEED):
         params = sample_params(space, gen)
         with Timer() as t:
             score, extra = run_trial(params)
-        log.append({"trial": i, **params, **extra, "val_MAE": score, "seconds": round(t.seconds, 1)})
+        log.append({"trial": i, **params, **extra, "val_MSE": score, "seconds": round(t.seconds, 1)})
         flag = ""
         if best is None or score < best[0]:
             best, flag = (score, params, extra), "  <- best so far"
-        print(f"  trial {i:2d}  val MAE {score:7.3f}  ({t.seconds:5.1f}s){flag}")
+        print(f"  trial {i:2d}  val MSE {score:9.2f}  val MAE {extra['val_MAE']:7.3f}  ({t.seconds:5.1f}s){flag}")
     print(f"[{name}] best params: {best[1]}  {best[2]}")
     return best[1], best[2], log
 
@@ -330,7 +337,7 @@ def save_outputs(name, best_params, tuning_log, metric_rows, predictions,
     """Write everything for one model to results/<name>/ and update results/benchmark.csv."""
     out = RESULTS / name
     out.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(tuning_log).sort_values("val_MAE").to_csv(out / "tuning_trials.csv", index=False)
+    pd.DataFrame(tuning_log).sort_values("val_MSE").to_csv(out / "tuning_trials.csv", index=False)
     (out / "best_params.json").write_text(json.dumps(best_params, indent=2))
     m = pd.DataFrame(metric_rows)
     m.to_csv(out / "metrics.csv", index=False)
@@ -360,6 +367,7 @@ FINAL_TRAIN_ROWS = None      # None = all train rows. Set e.g. 400_000 only if m
 TUNE_TREES = 60              # trees per tuning trial (enough to rank settings)
 TREE_STEPS = [25, 50, 100, 150, 200]   # tree counts checked on val for the final model
 N_JOBS = -1                  # all CPU cores
+TREE_TOLERANCE = 0.005       # fewest trees whose val MSE is within 0.5% of the lowest (as in boosting)
 
 SEARCH_SPACE = {
     "max_depth":        [None, 30, 20, 14],
@@ -383,7 +391,7 @@ def predict(model, X):
 
 
 def grow_and_pick(params, X_tr, y_tr, X_va, y_va):
-    """Add trees step by step, score val MAE at each step, keep the smallest good-enough count.
+    """Add trees step by step, score val MSE at each step, keep the smallest good-enough count.
 
     Returns the model trimmed to that count, the count, the train seconds it took, and the curve.
     """
@@ -395,13 +403,14 @@ def grow_and_pick(params, X_tr, y_tr, X_va, y_va):
         with Timer() as t:
             model.fit(Xn, yn)
         seconds += t.seconds
-        score = mae(y_va, predict(model, X_va))
-        curve.append({"trees": n, "val_MAE": score, "train_seconds_cum": seconds})
+        p_va = predict(model, X_va)
+        score = mse(y_va, p_va)
+        curve.append({"trees": n, "val_MSE": score, "val_MAE": mae(y_va, p_va), "train_seconds_cum": seconds})
         snapshots[n] = seconds
-        print(f"  {n:4d} trees  val MAE {score:7.3f}  ({seconds:6.0f}s so far)")
+        print(f"  {n:4d} trees  val MSE {score:9.2f}  val MAE {curve[-1]['val_MAE']:7.3f}  ({seconds:6.0f}s so far)")
     curve = pd.DataFrame(curve)
-    best = curve.val_MAE.min()
-    n_best = int(curve[curve.val_MAE <= best * 1.0025].trees.min())
+    best = curve.val_MSE.min()
+    n_best = int(curve[curve.val_MSE <= best * (1 + TREE_TOLERANCE)].trees.min())
     model.estimators_ = model.estimators_[:n_best]          # drop the extra trees
     model.n_estimators = n_best
     return model, n_best, snapshots[n_best], curve
@@ -422,7 +431,8 @@ def main(n_trials):
 
     def trial(params):
         m = fit(make_model(params), X_ts, y_ts)
-        return mae(y_vs, predict(m, X_vs)), {"trees": TUNE_TREES}
+        p_vs = predict(m, X_vs)
+        return mse(y_vs, p_vs), {"trees": TUNE_TREES, "val_MAE": mae(y_vs, p_vs)}
 
     best_params, _, log = random_search(NAME, SEARCH_SPACE, n_trials, trial)
 

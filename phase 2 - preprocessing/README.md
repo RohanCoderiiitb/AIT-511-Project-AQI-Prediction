@@ -57,8 +57,8 @@ City coordinates are approximate city centres (`config.py`), since `stations.csv
 | val 2019 | **persistence** | **31.9** | 60.2 | 0.50 | 101.8 | 0.75 |
 | val 2019 | climatology | 41.1 | 68.2 | 0.36 | 108.4 | 0.71 |
 | test 2020 H1 | **persistence** | **22.9** | 38.9 | 0.47 | 62.3 | 0.66 |
-| test 2020 H1 | climatology | 46.6 | 67.2 | −0.58 | 74.7 | 0.52 |
-Persistence = "PM2.5 at t+24h equals PM2.5 now" (at a 24h horizon this is the same as "same hour yesterday"). Climatology fails badly in 2020 because of the COVID lockdown shift and stations with no training history.
+| test 2020 H1 | climatology | 37.8 | 51.8 | 0.06 | 56.3 | 0.57 |
+Persistence = "PM2.5 at t+24h equals PM2.5 now" (at a 24h horizon this is the same as "same hour yesterday"). Climatology uses 2015–18 means for val and 2015–19 means for test, matching the models, which are refitted on train + val before the single test score. It still does badly in 2020 because of the COVID lockdown shift.
 Poor+ share of target hours: train 33% · val 26.5% · test 16.8%.
 
 ## Known limitations

@@ -3,6 +3,9 @@ __pycache__/
 catboost_info/
 .DS_Store
 *.parquet
+# Keep the saved model forecasts (a few MB each); Phase 4 reads them. Datasets stay ignored.
+!predictions_val.parquet
+!predictions_test.parquet
 datasets/
 docs/
 /.local-results/phase-4b/

@@ -104,19 +104,17 @@
     "max_features": 0.33,
     "max_samples": 0.3780738949775696
   },
-  "n_trees": 100,
+  "n_trees": 50,
   "refit_on_train_val": true,
   "model_file": "model_final.joblib (trained 2015-19; use on test and in the UI)",
   "seed": 42,
   "library_versions": {
-    "torch": "2.15.0+cpu",
-    "numpy": "2.5.3",
-    "pandas": "3.0.5",
+    "torch": "2.15.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
     "scikit-learn": "1.9.1",
-    "xgboost": "3.4.1",
-    "lightgbm": "4.7.0",
-    "catboost": "1.2.10"
+    "xgboost": "3.2.0"
   },
-  "created": "2026-11-21 18:15:02",
+  "created": "2026-11-28 11:32:23",
   "train_rows_used": 841996
 }
