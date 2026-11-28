@@ -1,0 +1,14 @@
+{
+  "model": "AdaBoost",
+  "train_rows": 200011,
+  "train_seconds": 108.76521619036794,
+  "params_source": "phase_3_-model_benchmarking/boosting/results/AdaBoost/metadata.json",
+  "n_trees": 15,
+  "params": {
+    "learning_rate": 0.05,
+    "loss": "square",
+    "max_depth": 10,
+    "min_samples_leaf": 100
+  },
+  "device": "cuda"
+}

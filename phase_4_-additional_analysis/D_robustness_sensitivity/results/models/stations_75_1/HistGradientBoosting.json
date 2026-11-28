@@ -1,0 +1,16 @@
+{
+  "model": "HistGradientBoosting",
+  "train_rows": 200014,
+  "train_seconds": 2.8955472307279706,
+  "params_source": "phase_3_-model_benchmarking/boosting/results/HistGradientBoosting/metadata.json",
+  "n_trees": 263,
+  "params": {
+    "learning_rate": 0.03463500208017998,
+    "max_leaf_nodes": 45,
+    "max_depth": null,
+    "min_samples_leaf": 500,
+    "l2_regularization": 0.4133514048103422,
+    "max_features": 0.5
+  },
+  "device": "cuda"
+}

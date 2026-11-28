@@ -1,0 +1,10 @@
+model,params,n_trees,use_log_target,source,row_cap
+AdaBoost,"{""learning_rate"": 0.05, ""loss"": ""square"", ""max_depth"": 10, ""min_samples_leaf"": 100}",15,False,phase_3_-model_benchmarking/boosting/results/AdaBoost/metadata.json,200000
+HistGradientBoosting,"{""learning_rate"": 0.03463500208017998, ""max_leaf_nodes"": 45, ""max_depth"": null, ""min_samples_leaf"": 500, ""l2_regularization"": 0.4133514048103422, ""max_features"": 0.5}",263,False,phase_3_-model_benchmarking/boosting/results/HistGradientBoosting/metadata.json,200000
+XGBoost,"{""learning_rate"": 0.028806416907329054, ""max_depth"": 10, ""min_child_weight"": 2.8140859848751103, ""subsample"": 0.6, ""colsample_bytree"": 0.5908154845237732, ""reg_lambda"": 100, ""gamma"": 1000}",209,False,phase_3_-model_benchmarking/boosting/results/XGBoost/metadata.json,200000
+LightGBM,"{""learning_rate"": 0.02, ""num_leaves"": 31, ""max_depth"": 16, ""min_child_samples"": 29, ""subsample"": 0.9641077756881714, ""colsample_bytree"": 0.3, ""reg_lambda"": 100}",635,False,phase_3_-model_benchmarking/boosting/results/LightGBM/metadata.json,200000
+CatBoost,"{""learning_rate"": 0.044538373392697866, ""depth"": 10, ""l2_leaf_reg"": 100, ""subsample"": 0.9, ""random_strength"": 0.37078910410502086, ""border_count"": 128}",191,False,phase_3_-model_benchmarking/boosting/results/CatBoost/metadata.json,200000
+DecisionTree,"{""max_depth"": 12, ""min_samples_leaf"": 1000}",1,False,phase_3_-model_benchmarking/decision_tree/best_params.json,200000
+RandomForest,"{""max_depth"": 20, ""min_samples_leaf"": 29, ""max_features"": 0.33, ""max_samples"": 0.3780738949775696}",50,False,phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json,200000
+Ridge,"{""alpha"": 1000.0}",1,False,phase_3_-model_benchmarking/pca/tables/ridge_alpha.json,200000
+PCA+Ridge,"{""alpha"": 31622.776601683792, ""n_components"": 53}",1,False,phase_3_-model_benchmarking/pca/tables/ridge_alpha.json,200000

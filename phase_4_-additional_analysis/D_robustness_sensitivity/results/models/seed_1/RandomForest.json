@@ -1,0 +1,14 @@
+{
+  "model": "RandomForest",
+  "train_rows": 200008,
+  "train_seconds": 4.514800379984081,
+  "params_source": "phase_3_-model_benchmarking/trees_and_pca/results/RandomForest/metadata.json",
+  "n_trees": 50,
+  "params": {
+    "max_depth": 20,
+    "min_samples_leaf": 29,
+    "max_features": 0.33,
+    "max_samples": 0.3780738949775696
+  },
+  "device": "cuda"
+}

@@ -1,0 +1,223 @@
+period,feature,group,PSI
+2020 lockdown,pm25_mean168h,PM2.5 rolling,2.53265896072693
+2020 lockdown,pm25_mean72h,PM2.5 rolling,1.9876019214093992
+2020 lockdown,pm25_min24h,PM2.5 rolling,1.8190405944949082
+2020 lockdown,pm25_mean24h,PM2.5 rolling,1.7359428650478992
+2020 lockdown,pm25_mean6h,PM2.5 rolling,1.2733699241524155
+2020 lockdown,pm25_max24h,PM2.5 rolling,1.2255359953123017
+2020 lockdown,pm25_lag6,PM2.5 lags,1.112171108526907
+2020 lockdown,pm25_lag12,PM2.5 lags,1.1116749573748077
+2020 lockdown,pm25_lag2,PM2.5 lags,1.1018139173055175
+2020 lockdown,pm25_lag3,PM2.5 lags,1.099969512186811
+2020 lockdown,pm25_lag1,PM2.5 lags,1.097327194861232
+2020 lockdown,pm25_lag0,PM2.5 lags,1.0971427491898036
+2020 lockdown,pm25_lag24,PM2.5 lags,1.0576484998071027
+2020 lockdown,pm25_lag48,PM2.5 lags,1.0572690776664315
+2020 lockdown,pm25_lag72,PM2.5 lags,1.0357926600332998
+2020 lockdown,pm10_mean24h,other pollutants,1.0298309136256407
+2020 lockdown,no2_mean24h,other pollutants,0.9702255192021556
+2020 lockdown,co_mean24h,other pollutants,0.9312299351926384
+2020 lockdown,pm25_lag168,PM2.5 lags,0.9076728528584881
+2020 lockdown,wx_qv2m,"weather (observed, up to t)",0.8692569867990967
+2020 lockdown,wx_t2mdew,"weather (observed, up to t)",0.8325396906184935
+2020 lockdown,pm25_std24h,PM2.5 rolling,0.7521990168978354
+2020 lockdown,pm10_now,other pollutants,0.7230220861567396
+2020 lockdown,no2_now,other pollutants,0.714581167114324
+2020 lockdown,pm10_lag24,other pollutants,0.7100378662532351
+2020 lockdown,wx_t2m,"weather (observed, up to t)",0.7060886883093243
+2020 lockdown,no2_lag24,other pollutants,0.6997204461920412
+2020 lockdown,nox_now,other pollutants,0.6764521207359927
+2020 lockdown,co_now,other pollutants,0.5649454067999781
+2020 lockdown,co_lag24,other pollutants,0.5465430235908874
+2020 lockdown,no_now,other pollutants,0.37085899887440243
+2020 lockdown,nh3_now,other pollutants,0.36412940032679036
+2020 lockdown,pm25_diff3h,PM2.5 change,0.3110264906457896
+2020 lockdown,pm25_diff1h,PM2.5 change,0.2928290423130643
+2020 lockdown,pm25_diff24h,PM2.5 change,0.2468998066357352
+2020 lockdown,wx_rh_mean24h,"weather (observed, up to t)",0.22221847308509385
+2020 lockdown,wx_rain_24h,"weather (observed, up to t)",0.21037080998715973
+2020 lockdown,fire_cnt_300km_72h,fires (past 24-72 h),0.1959388220469202
+2020 lockdown,toluene_now,other pollutants,0.16278787613149726
+2020 lockdown,benzene_now,other pollutants,0.13037551397345792
+2020 lockdown,fire_cnt_300km_24h,fires (past 24-72 h),0.12602053613827408
+2020 lockdown,wx_ps,"weather (observed, up to t)",0.12316717964383474
+2020 lockdown,fire_frp_300km_24h,fires (past 24-72 h),0.12269961341871456
+2020 lockdown,wx_wd_cos,"weather (observed, up to t)",0.0872927637873463
+2020 lockdown,wx_cloud_amt,"weather (observed, up to t)",0.08327895760722029
+2020 lockdown,fire_cnt_100km_72h,fires (past 24-72 h),0.06935533892317951
+2020 lockdown,wx_ws10_mean24h,"weather (observed, up to t)",0.06687138326075269
+2020 lockdown,wx_rh2m,"weather (observed, up to t)",0.0591831396153459
+2020 lockdown,wx_ws2m,"weather (observed, up to t)",0.05509900806820802
+2020 lockdown,o3_mean24h,other pollutants,0.053512746923607094
+2020 lockdown,wx_wd_sin,"weather (observed, up to t)",0.04932460020756541
+2020 lockdown,wx_allsky_sfc_sw_dwn,"weather (observed, up to t)",0.04875864819665889
+2020 lockdown,fire_cnt_100km_24h,fires (past 24-72 h),0.03906656182119568
+2020 lockdown,fire_frp_100km_24h,fires (past 24-72 h),0.03693103381422546
+2020 lockdown,o3_now,other pollutants,0.03055582678909286
+2020 lockdown,so2_mean24h,other pollutants,0.027351443123455887
+2020 lockdown,so2_now,other pollutants,0.025922220093592657
+2020 lockdown,wx_ws10m,"weather (observed, up to t)",0.018929864741389694
+2020 lockdown,wx_t2m_change24h,"weather (observed, up to t)",0.016153065777651448
+2020 lockdown,wx_ps_change24h,"weather (observed, up to t)",0.016118887827605188
+2020 lockdown,wx_prectotcorr,"weather (observed, up to t)",0.015452190185199596
+2020 lockdown,miss_PM2.5,missing flags,0.0
+2020 lockdown,miss_PM10,missing flags,0.0
+2020 lockdown,miss_NO,missing flags,0.0
+2020 lockdown,miss_NO2,missing flags,0.0
+2020 lockdown,miss_NOx,missing flags,0.0
+2020 lockdown,miss_NH3,missing flags,0.0
+2020 lockdown,miss_CO,missing flags,0.0
+2020 lockdown,miss_SO2,missing flags,0.0
+2020 lockdown,miss_O3,missing flags,0.0
+2020 lockdown,miss_Benzene,missing flags,0.0
+2020 lockdown,miss_Toluene,missing flags,0.0
+2020 lockdown,is_capped_pm25,fault flags,0.0
+2020 lockdown,is_capped_pm10,fault flags,0.0
+test 2020H1,fire_cnt_300km_72h,fires (past 24-72 h),0.42872232069346927
+test 2020H1,co_mean24h,other pollutants,0.4001494097973799
+test 2020H1,wx_qv2m,"weather (observed, up to t)",0.3764727352897051
+test 2020H1,wx_t2mdew,"weather (observed, up to t)",0.35991362710492353
+test 2020H1,pm10_mean24h,other pollutants,0.32663682667488025
+test 2020H1,fire_cnt_300km_24h,fires (past 24-72 h),0.30410079442481436
+test 2020H1,wx_rh_mean24h,"weather (observed, up to t)",0.3029083969692262
+test 2020H1,pm25_mean72h,PM2.5 rolling,0.29434225192993513
+test 2020H1,pm25_mean24h,PM2.5 rolling,0.2902713274359927
+test 2020H1,pm25_max24h,PM2.5 rolling,0.2880782317402301
+test 2020H1,pm25_mean168h,PM2.5 rolling,0.2822981480303519
+test 2020H1,pm25_mean6h,PM2.5 rolling,0.25995571470714857
+test 2020H1,fire_frp_300km_24h,fires (past 24-72 h),0.2551234507963577
+test 2020H1,pm25_min24h,PM2.5 rolling,0.25348513793485017
+test 2020H1,co_now,other pollutants,0.24643273183274844
+test 2020H1,pm25_lag0,PM2.5 lags,0.23588753166549095
+test 2020H1,pm25_lag3,PM2.5 lags,0.23535185597542982
+test 2020H1,pm25_lag2,PM2.5 lags,0.23459490745578182
+test 2020H1,pm25_lag6,PM2.5 lags,0.23454741032740556
+test 2020H1,pm25_lag1,PM2.5 lags,0.2340652750539812
+test 2020H1,pm25_lag12,PM2.5 lags,0.23338888321395543
+test 2020H1,co_lag24,other pollutants,0.2310618334800199
+test 2020H1,pm10_now,other pollutants,0.2303830054153545
+test 2020H1,pm25_lag24,PM2.5 lags,0.21588874580359907
+test 2020H1,pm10_lag24,other pollutants,0.2156702674289862
+test 2020H1,no2_mean24h,other pollutants,0.2102977182602871
+test 2020H1,pm25_lag48,PM2.5 lags,0.20661615827132712
+test 2020H1,pm25_lag72,PM2.5 lags,0.1912593251715618
+test 2020H1,pm25_std24h,PM2.5 rolling,0.1896207868962769
+test 2020H1,no2_now,other pollutants,0.16494725401960747
+test 2020H1,no2_lag24,other pollutants,0.15733286443752992
+test 2020H1,pm25_lag168,PM2.5 lags,0.14225703532930772
+test 2020H1,nox_now,other pollutants,0.13342743897690973
+test 2020H1,nh3_now,other pollutants,0.12952599188349637
+test 2020H1,no_now,other pollutants,0.10273333777848428
+test 2020H1,pm25_diff1h,PM2.5 change,0.09642138958281327
+test 2020H1,fire_cnt_100km_72h,fires (past 24-72 h),0.0893495535149886
+test 2020H1,pm25_diff3h,PM2.5 change,0.0858769629790993
+test 2020H1,wx_ps,"weather (observed, up to t)",0.07374427685964796
+test 2020H1,toluene_now,other pollutants,0.0631015688692509
+test 2020H1,wx_rh2m,"weather (observed, up to t)",0.06124384724430726
+test 2020H1,wx_ws10_mean24h,"weather (observed, up to t)",0.05342811371946117
+test 2020H1,fire_cnt_100km_24h,fires (past 24-72 h),0.04808884042591183
+test 2020H1,pm25_diff24h,PM2.5 change,0.047957578674278474
+test 2020H1,wx_wd_cos,"weather (observed, up to t)",0.046806024287937016
+test 2020H1,wx_wd_sin,"weather (observed, up to t)",0.04592039504751607
+test 2020H1,wx_t2m,"weather (observed, up to t)",0.03786851972119589
+test 2020H1,fire_frp_100km_24h,fires (past 24-72 h),0.03716462826749661
+test 2020H1,wx_rain_24h,"weather (observed, up to t)",0.03699428065713991
+test 2020H1,benzene_now,other pollutants,0.03490508910308055
+test 2020H1,so2_now,other pollutants,0.033527045462459625
+test 2020H1,wx_cloud_amt,"weather (observed, up to t)",0.03119892736688091
+test 2020H1,so2_mean24h,other pollutants,0.02804811067213499
+test 2020H1,o3_mean24h,other pollutants,0.02513164083195015
+test 2020H1,wx_t2m_change24h,"weather (observed, up to t)",0.024349377807982797
+test 2020H1,wx_ps_change24h,"weather (observed, up to t)",0.019805749482305957
+test 2020H1,o3_now,other pollutants,0.013514861963879214
+test 2020H1,wx_allsky_sfc_sw_dwn,"weather (observed, up to t)",0.011555334411258547
+test 2020H1,wx_ws2m,"weather (observed, up to t)",0.010271840138070207
+test 2020H1,wx_ws10m,"weather (observed, up to t)",0.007558418426290274
+test 2020H1,wx_prectotcorr,"weather (observed, up to t)",0.004032722806223254
+test 2020H1,miss_PM2.5,missing flags,0.0
+test 2020H1,miss_PM10,missing flags,0.0
+test 2020H1,miss_NO,missing flags,0.0
+test 2020H1,miss_NO2,missing flags,0.0
+test 2020H1,miss_NOx,missing flags,0.0
+test 2020H1,miss_NH3,missing flags,0.0
+test 2020H1,miss_CO,missing flags,0.0
+test 2020H1,miss_SO2,missing flags,0.0
+test 2020H1,miss_O3,missing flags,0.0
+test 2020H1,miss_Benzene,missing flags,0.0
+test 2020H1,miss_Toluene,missing flags,0.0
+test 2020H1,is_capped_pm25,fault flags,0.0
+test 2020H1,is_capped_pm10,fault flags,0.0
+val 2019,wx_qv2m,"weather (observed, up to t)",0.09285769837182195
+val 2019,co_mean24h,other pollutants,0.0913670458160371
+val 2019,wx_t2mdew,"weather (observed, up to t)",0.08902722003573388
+val 2019,wx_rh_mean24h,"weather (observed, up to t)",0.0885021894691122
+val 2019,fire_cnt_300km_72h,fires (past 24-72 h),0.08189477566558037
+val 2019,toluene_now,other pollutants,0.0754677711195521
+val 2019,nh3_now,other pollutants,0.07131161387997187
+val 2019,fire_cnt_100km_72h,fires (past 24-72 h),0.06762884791482546
+val 2019,fire_cnt_300km_24h,fires (past 24-72 h),0.06405081664817414
+val 2019,fire_frp_300km_24h,fires (past 24-72 h),0.059095853448015476
+val 2019,pm25_mean168h,PM2.5 rolling,0.0572770653187463
+val 2019,pm25_mean72h,PM2.5 rolling,0.05714181830545863
+val 2019,pm25_mean24h,PM2.5 rolling,0.05591863577322006
+val 2019,pm10_mean24h,other pollutants,0.055403178487618776
+val 2019,pm25_max24h,PM2.5 rolling,0.05425383914678403
+val 2019,co_now,other pollutants,0.05415718130006958
+val 2019,pm10_lag24,other pollutants,0.051409011874222026
+val 2019,pm10_now,other pollutants,0.05122689607713284
+val 2019,co_lag24,other pollutants,0.05064243037499579
+val 2019,pm25_mean6h,PM2.5 rolling,0.046787069833694524
+val 2019,wx_rh2m,"weather (observed, up to t)",0.043961400995406644
+val 2019,pm25_min24h,PM2.5 rolling,0.04335037550970932
+val 2019,pm25_lag12,PM2.5 lags,0.04277528530817586
+val 2019,pm25_lag3,PM2.5 lags,0.04204704215164073
+val 2019,pm25_lag2,PM2.5 lags,0.042017987779454556
+val 2019,pm25_lag48,PM2.5 lags,0.04201796104141167
+val 2019,pm25_lag6,PM2.5 lags,0.04166585757638056
+val 2019,pm25_lag1,PM2.5 lags,0.041188232602287905
+val 2019,pm25_lag0,PM2.5 lags,0.041172121002672174
+val 2019,pm25_lag24,PM2.5 lags,0.041023782310154557
+val 2019,fire_frp_100km_24h,fires (past 24-72 h),0.040952154981039164
+val 2019,pm25_lag72,PM2.5 lags,0.04026812580468602
+val 2019,fire_cnt_100km_24h,fires (past 24-72 h),0.03977660048860632
+val 2019,pm25_lag168,PM2.5 lags,0.03847898844839402
+val 2019,wx_rain_24h,"weather (observed, up to t)",0.0355810784227699
+val 2019,wx_cloud_amt,"weather (observed, up to t)",0.03364646160815863
+val 2019,pm25_std24h,PM2.5 rolling,0.030890387594843104
+val 2019,wx_wd_sin,"weather (observed, up to t)",0.029545197749142584
+val 2019,wx_wd_cos,"weather (observed, up to t)",0.02794749425805704
+val 2019,benzene_now,other pollutants,0.026173582859759032
+val 2019,wx_ps,"weather (observed, up to t)",0.02478476828028589
+val 2019,no2_mean24h,other pollutants,0.02379048865216246
+val 2019,pm25_diff1h,PM2.5 change,0.019265646325083256
+val 2019,pm25_diff3h,PM2.5 change,0.016749111866871117
+val 2019,o3_mean24h,other pollutants,0.01585577340627581
+val 2019,wx_prectotcorr,"weather (observed, up to t)",0.013985371695906457
+val 2019,so2_now,other pollutants,0.013306152192799797
+val 2019,nox_now,other pollutants,0.011994122853905212
+val 2019,o3_now,other pollutants,0.011908786585398134
+val 2019,no2_lag24,other pollutants,0.010608829946262709
+val 2019,no_now,other pollutants,0.010557618880474951
+val 2019,no2_now,other pollutants,0.010511781065083346
+val 2019,so2_mean24h,other pollutants,0.009694760855505153
+val 2019,wx_t2m,"weather (observed, up to t)",0.004839803633932127
+val 2019,pm25_diff24h,PM2.5 change,0.0038703664232682135
+val 2019,wx_t2m_change24h,"weather (observed, up to t)",0.0037715374207748066
+val 2019,wx_ps_change24h,"weather (observed, up to t)",0.0035685012721233342
+val 2019,wx_ws10_mean24h,"weather (observed, up to t)",0.002811241663015386
+val 2019,wx_ws2m,"weather (observed, up to t)",0.0027869200915498723
+val 2019,wx_ws10m,"weather (observed, up to t)",0.0026614446359386097
+val 2019,wx_allsky_sfc_sw_dwn,"weather (observed, up to t)",0.0022270206019869765
+val 2019,miss_PM2.5,missing flags,0.0
+val 2019,miss_PM10,missing flags,0.0
+val 2019,miss_NO,missing flags,0.0
+val 2019,miss_NO2,missing flags,0.0
+val 2019,miss_NOx,missing flags,0.0
+val 2019,miss_NH3,missing flags,0.0
+val 2019,miss_CO,missing flags,0.0
+val 2019,miss_SO2,missing flags,0.0
+val 2019,miss_O3,missing flags,0.0
+val 2019,miss_Benzene,missing flags,0.0
+val 2019,miss_Toluene,missing flags,0.0
+val 2019,is_capped_pm25,fault flags,0.0
+val 2019,is_capped_pm10,fault flags,0.0

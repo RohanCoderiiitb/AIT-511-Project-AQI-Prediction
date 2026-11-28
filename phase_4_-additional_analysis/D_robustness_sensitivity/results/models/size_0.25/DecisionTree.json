@@ -1,0 +1,12 @@
+{
+  "model": "DecisionTree",
+  "train_rows": 50004,
+  "train_seconds": 1.161671576090157,
+  "params_source": "phase_3_-model_benchmarking/decision_tree/best_params.json",
+  "n_trees": 1,
+  "params": {
+    "max_depth": 12,
+    "min_samples_leaf": 1000
+  },
+  "device": "cuda"
+}

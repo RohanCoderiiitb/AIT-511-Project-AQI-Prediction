@@ -1,0 +1,7 @@
+period,features,AUC,top_drift_features
+val 2019,measured inputs only,0.9765800933414477,"wx_ps, wx_rh_mean24h, fire_cnt_300km_72h, miss_PM10, wx_qv2m, fire_cnt_100km_72h"
+val 2019,all 93 inputs,0.9970400135673047,"doy_cos, doy_sin, wx_rh_mean24h, days_from_diwali, fire_cnt_300km_72h, lat"
+test 2020H1,measured inputs only,0.9969964237406511,"fire_cnt_300km_72h, wx_rh_mean24h, wx_ps, pm25_mean168h, co_mean24h, wx_qv2m"
+test 2020H1,all 93 inputs,0.9999672762092365,"month, wx_rh_mean24h, pm25_mean168h, doy_sin, doy_cos, lat"
+2020 lockdown,measured inputs only,0.9993997153288506,"pm25_mean168h, wx_rh_mean24h, wx_ps, fire_cnt_300km_72h, no2_mean24h, co_mean24h"
+2020 lockdown,all 93 inputs,0.9999971974873246,"month, doy_cos, pm25_mean168h, doy_sin, lat, wx_rh_mean24h"

@@ -1,0 +1,17 @@
+{
+  "model": "LightGBM",
+  "train_rows": 200004,
+  "train_seconds": 2.747824739664793,
+  "params_source": "phase_3_-model_benchmarking/boosting/results/LightGBM/metadata.json",
+  "n_trees": 635,
+  "params": {
+    "learning_rate": 0.02,
+    "num_leaves": 31,
+    "max_depth": 16,
+    "min_child_samples": 29,
+    "subsample": 0.9641077756881714,
+    "colsample_bytree": 0.3,
+    "reg_lambda": 100
+  },
+  "device": "cuda"
+}

@@ -1,0 +1,11 @@
+{
+  "model": "Ridge",
+  "train_rows": 200008,
+  "train_seconds": 0.17230972461402416,
+  "params_source": "phase_3_-model_benchmarking/pca/tables/ridge_alpha.json",
+  "n_trees": 1,
+  "params": {
+    "alpha": 1000.0
+  },
+  "device": "cuda"
+}
