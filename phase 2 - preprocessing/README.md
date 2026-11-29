@@ -62,7 +62,7 @@ Persistence = "PM2.5 at t+24h equals PM2.5 now" (at a 24h horizon this is the sa
 Poor+ share of target hours: train 33% · val 26.5% · test 16.8%.
 
 ## Known limitations
-- Train has fewer rows than val/test combined, because 2015–2017 are sparse. Planned robustness experiment: train 2015–18 vs 2018 only, both tested on 2019.
-- 2020 test = COVID distribution shift (report it, don't hide it).
+- Coverage is sparse in 2015–2017. [Experiment D](../phase_4_-additional_analysis/D_robustness_sensitivity/results/D_summary.md) compares training on 2018 alone with longer histories.
+- The 2020 test period includes the COVID lockdown and has a lower share of warning hours than 2019.
 - Weather is city-level (~50 km grid), not station-level.
-- The "Poor" threshold is applied per hour. The official CPCB category uses 24h averages (to be stated in the report).
+- The "Poor" threshold is applied per hour. The official CPCB category uses 24h averages.

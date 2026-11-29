@@ -4,7 +4,7 @@
 training data, unseen stations and cities, a different year (COVID 2020), random seeds? And do they respond to inputs in a
 physically sensible direction?
 
-The same nine models as Experiment B are covered: AdaBoost, HistGradientBoosting, XGBoost, LightGBM, CatBoost, DecisionTree,
+Experiment D evaluates nine models: AdaBoost, HistGradientBoosting, XGBoost, LightGBM, CatBoost, DecisionTree,
 RandomForest, Ridge and PCA+Ridge. Every model is rebuilt from its saved Phase 3 tuned settings. Nothing is re-tuned, so
 each change in performance is caused by the data, not by new hyperparameters. Persistence is reported next to them
 wherever it applies.
@@ -53,7 +53,7 @@ changing the conclusions. State the cap in the report. Absolute MAEs are a littl
 | missing | station outages 0–60% | **short** (≤ 3 h): Phase 2 forward-fills, so the current value becomes the previous hour's and flags turn on. **long** (≥ 4 h): forward fill is exhausted, so t…t−3 h become the train-period station × month × hour medians (the Phase 2 fallback), and rolling means are updated. **MNAR**: outage probability rises with the current PM2.5 level (sensors fail during extreme episodes, as the brief notes) | `D3_missing.csv`, `D03_missing` |
 | groups | one feature group at a time | measured groups: 20% noise; weather: 0.2 sd; calendar/festival/location/flags: rows permuted jointly | `D4_*.csv`, `D04_group_sensitivity` |
 | elastic | +Δ on one physical input | wind +1 m/s, temperature +2 °C, humidity +10 pp, rain +5 mm, fires ×2, PM2.5 +10%. Mean change of the forecast compared with the **expected physical sign** (✗ marks a disagreement) | `D5_elasticity.csv`, `D05_elasticity` |
-| years | fewer / different training years | 2018 only, 2017–18, 2016–18, 2015–18 (reference), and 2015–17 (no recent year). Scored on 2019 and 2020 H1 (the robustness experiment planned in the Phase 2 README) | `D6_years.csv`, `D06_years` |
+| years | fewer / different training years | 2018 only, 2017–18, 2016–18, 2015–18 (reference), and 2015–17 (no recent year). Scored on 2019 and 2020 H1 | `D6_years.csv`, `D06_years` |
 | stations | train on 25/50/75% of stations (2 random draws) | scored on 2019 for **seen** and **unseen** stations, which tests generalisation to new stations | `D7_stations.csv`, `D07_stations` |
 | size | 5–50% of the training rows | learning curve | `D8_size.csv`, `D08_size` |
 | seeds | seeds 1, 2 (+ 42) | spread caused by training randomness. Model differences smaller than ~2 sd are noise | `D9_*.csv`, `D09_seeds` |

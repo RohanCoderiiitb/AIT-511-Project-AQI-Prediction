@@ -30,8 +30,8 @@ XGBoost and CatBoost train on CUDA when torch sees it; none of the libraries can
 
 ## Setup and run
 ```bash
-pip install -r requirements.txt          # macOS: brew install libomp  (needed by XGBoost/LightGBM)
 cd phase_3_-model_benchmarking/boosting   # from the repo root
+python -m pip install -r requirements.txt   # macOS may also require brew install libomp
 python 04_lightgbm.py --trials 3 --no-curves   # quick check first
 python 04_lightgbm.py                    # full run (20 random trials + validation curves; AdaBoost: 10 trials)
 python compare.py
@@ -56,7 +56,7 @@ Model selection uses **validation MSE** everywhere: it is the loss all these mod
 4. **Test**: retrain on train + val with the same settings and the same tree count (the standard choice), then score 2020 H1 **once**. Only this final model is saved. Never tune on test.
 5. Metrics: MAE, RMSE, R², MAE on the top 10% hours, skill vs persistence, and for the "Poor or worse" warning (> 90 µg/m³) precision, recall, F1 and PR-AUC. Plus training time, prediction time, model size and device.
 
-AdaBoost trains on a 300k-row stratified sample of train by default (`FINAL_TRAIN_ROWS`); state this in the report.
+AdaBoost trains on a 300k-row stratified sample of train by default (`FINAL_TRAIN_ROWS`).
 
 ## Outputs: `results/<Model>/`
 | File | Use it for |

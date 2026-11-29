@@ -17,7 +17,7 @@
 | Fires | `fire_*` | ✅ | VIIRS detections within 100/300 km summed over the past 24/72h (window ends at t). Archive data is used; in real time FIRMS publishes within ~3h, so the most recent hours would be slightly incomplete. |
 | Calendar | `hour_*`, `doy_*`, `month`, `dayofweek`, `is_weekend`, `season` | ✅ | Of the **target** time t+24h: known in advance. |
 | Festivals | `days_from_*`, `is_*_window`, `is_newyear` | ✅ | Festival dates are published years in advance. |
-| Location | `station_code`, `city_code`, `lat`, `lon` | ✅ | Static. Setup = forecasting for **known stations** (all stations appear in train/val/test), not for new cities. |
-| Train/val/test | `split` | ✅ | Chronological: train ≤ 2018-12-31, val 2019, test 2020 H1, with a **24h gap** before val and test so that no training target falls inside a later period. Every learned statistic (imputation medians, climatology, later scalers/PCA) is fit on **train only**. |
+| Location | `station_code`, `city_code`, `lat`, `lon` | ✅ | Static. Setup = forecasting for **known stations**, not for new cities. |
+| Train/val/test | `split` | ✅ | Chronological: train ≤ 2018-12-31, val 2019, test 2020 H1, with a **24h gap** before val and test so that no training target falls inside a later period. Imputation medians use 2015–18. For validation, climatology, scaling and PCA also use 2015–18. The main benchmark refits those three transformations or estimates through 2019 for the 2020 test. |
 
 **Automatic checks** (`06_checks.py`, `tables/checks.csv`) all pass: the target equals the measured PM2.5 at t+24h; `pm25_lag0` equals the reading at t; the highest correlation of any feature with the target is 0.75 (pm25_lag0), so nothing looks suspiciously perfect; splits are ordered with gaps; and the weather time-zone conversion is correct (Delhi temperature peaks at 13:00 IST).
