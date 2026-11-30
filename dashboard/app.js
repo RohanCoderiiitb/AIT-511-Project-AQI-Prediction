@@ -107,22 +107,49 @@ function scenario(pm){
     days_from_diwali:30,days_from_dussehra:30,days_from_holi:-30,lat:28.61,lon:77.21});
 }
 el('features').textContent=trained.features.join(', ');
-function resetResult(){el('result').textContent='Run a forecast to see the predicted concentration.';}
+let forecastRequest = 0;
+function resetResult(){forecastRequest++;el('result').textContent='Run a forecast to see the predicted concentration.';}
 function changeMethod(){
   const mode=el('method').selectedIndex;
-  el('advanced').hidden=mode!==1;el('base').hidden=mode===1;el('pm').disabled=mode===1;
+  el('customModelLabel').hidden=mode===2;el('advanced').hidden=mode!==1;el('base').hidden=mode===1;el('pm').disabled=mode===1;
   el('methodNote').textContent=mode===0?'Illustrative winter scenario with steady PM2.5 history, PM10 at 1.5× PM2.5, and fixed weather and location inputs.':'Persistence carries the current station reading forward by 24 hours.';
   resetResult();
 }
 el('method').onchange=changeMethod;
 el('pm').oninput=el('row').oninput=resetResult;
-el('predict').onsubmit=e=>{
+for (const name of customNames) {
+  const label = ['Ridge','PCA_Ridge'].includes(name) ? name.replace('_',' + ')+' (robustness fit)' : name;
+  el('customModel').add(new Option(label,name));
+}
+el('customModel').onchange=resetResult;
+el('predict').onsubmit=async e=>{
   e.preventDefault();
+  const request=++forecastRequest;
   try{
     const mode=el('method').selectedIndex, pm=el('pm').valueAsNumber;
-    const value=mode===2?pm:predictModel(mode===0?scenario(pm):JSON.parse(el('row').value));
-    el('result').innerHTML='<strong>'+value.toFixed(1)+'</strong> µg/m³<p>'+el('method').value+' · t + 24 h</p><p>'+(value>trained.threshold?'Above':'At or below')+' the project warning threshold of '+trained.threshold+' µg/m³.</p>';
-  }catch(error){el('result').textContent=error instanceof SyntaxError?'Enter a valid JSON object containing one feature row.':error.message;}
+    const name=el('customModel').value;
+    let value=pm;
+    let loadMs=0;
+    let start=performance.now();
+    if(mode!==2){
+      const row=mode===0?scenario(pm):JSON.parse(el('row').value);
+      if(name==='LightGBM') value=predictModel(row);
+      else {
+        el('result').textContent='Loading '+name+'…';
+        const cached=customLoads.has(name);
+        const model=await loadCustomModel(name);
+        if(!cached)loadMs=performance.now()-start;
+        start=performance.now();
+        if(request!==forecastRequest)return;
+        value=customPrediction(model,row);
+      }
+    }
+    el('result').innerHTML='<strong>'+value.toFixed(1)+'</strong> µg/m³<p>'+(mode===2?'Persistence':el('customModel').selectedOptions[0].text)+' · t + 24 h</p><p>'+(value>trained.threshold?'Above':'At or below')+' the project warning threshold of '+trained.threshold+' µg/m³.</p>';
+    const timing=document.createElement('p');
+    timing.className='caption';
+    timing.textContent=(loadMs ? 'First load '+(loadMs/1000).toFixed(2)+' s · ' : '')+'Prediction '+(performance.now()-start).toFixed(1)+' ms';
+    el('result').append(timing);
+  }catch(error){if(request!==forecastRequest)return;el('result').textContent=error instanceof SyntaxError?'Enter a valid JSON object containing one feature row.':error.message;}
 };
 const forecastDays = Object.create(null);
 const stationSelect = el('station'), dateSelect = el('forecastDate'), modelSelect = el('archiveModel');
@@ -171,6 +198,7 @@ stationSelect.onchange = changeStation;
 dateSelect.onchange = modelSelect.onchange = resetResult;
 el('archiveForm').onsubmit = event=>{
   event.preventDefault();
+  forecastRequest++;
   const id = stationSelect.value, day = dateSelect.value;
   const mean = forecastDays[id][day][modelSelect.selectedIndex];
   const reading = document.createElement('strong');

@@ -4,7 +4,7 @@ Air Atlas forecasts hourly PM2.5 concentrations at Indian monitoring stations 24
 
 ## Explore the results
 
-Open `dashboard/index.html` directly or with VS Code Live Server. In **Model Comparison**, use the **Experiment** dropdown to switch views. The dashboard bundles its results and LightGBM forecast model, so exploring it requires no Python setup. Forecast Lab opens with a station, target date (IST) and model selector. It averages 24 archived hourly predictions for each complete target day and shows the corresponding PM2.5 category. Expand **Try a custom hourly forecast** for on-device LightGBM inference or persistence.
+Open `dashboard/index.html` directly or with VS Code Live Server. In **Model Comparison**, use the **Experiment** dropdown to switch views. The dashboard bundles its results and LightGBM forecast model, so exploring it requires no Python setup. Forecast Lab opens with a station, target date (IST) and model selector. It uses the held-out 2020 test split and averages 24 archived hourly predictions for each complete target day and shows the corresponding PM2.5 category. Expand **Try a custom hourly forecast** to run the fitted boosting models, decision tree, random forest, Ridge, PCA + Ridge, or persistence on a scenario or feature row. The two Ridge choices use the Phase 4D reference fits. Additional models load on first use. Rebuild those browser assets with `python3 dashboard/export_custom.py` using the project ML dependencies.
 
 After updating the underlying results, run `python3 dashboard/refresh.py` for the overview, comparison tables and browser model. For the station archive, use the Phase 4B environment and inputs and run `python3 dashboard/refresh_forecasts.py` from the repository root.
 

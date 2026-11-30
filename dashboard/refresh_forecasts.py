@@ -12,8 +12,7 @@ from common import BASELINES, MODELS, collect_forecasts
 
 def main():
     models = ["LightGBM"] + [m for m in MODELS if m != "LightGBM"] + BASELINES
-    frames = collect_forecasts(MODELS, ["val", "test"])
-    hourly = pd.concat(frames.values(), ignore_index=True)
+    hourly = collect_forecasts(MODELS, ["test"])["test"]
     target = hourly.Datetime + pd.Timedelta(days=1)
     if hourly.assign(target=target).duplicated(["StationId", "target"]).any():
         raise ValueError("Duplicate station-hour in forecast archive")
@@ -29,6 +28,9 @@ def main():
                   for (_, day), row in frame.iterrows()}
         (directory / f"{station}.js").write_text(
             f"forecastDays[{json.dumps(station)}]=" + json.dumps(values, separators=(",", ":")) + ";\n")
+    for path in directory.glob("*.js"):
+        if path.stem not in stations:
+            path.unlink()
     (HERE / "forecast-index.js").write_text("const forecastArchive=" +
         json.dumps(dict(models=models, stations=stations), separators=(",", ":")) + ";\n")
 
