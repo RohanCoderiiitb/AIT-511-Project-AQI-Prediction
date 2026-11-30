@@ -4,7 +4,9 @@ Air Atlas forecasts hourly PM2.5 concentrations at Indian monitoring stations 24
 
 ## Explore the results
 
-Open `dashboard/index.html` directly or with VS Code Live Server. In **Model Comparison**, use the **Experiment** dropdown to switch views. The dashboard bundles its results and LightGBM forecast model, so exploring it requires no Python setup. After updating the underlying results, run `python3 dashboard/refresh.py` from the repository root.
+Open `dashboard/index.html` directly or with VS Code Live Server. In **Model Comparison**, use the **Experiment** dropdown to switch views. The dashboard bundles its results and LightGBM forecast model, so exploring it requires no Python setup. Forecast Lab opens with a station, target date (IST) and model selector. It averages 24 archived hourly predictions for each complete target day and shows the corresponding PM2.5 category. Expand **Try a custom hourly forecast** for on-device LightGBM inference or persistence.
+
+After updating the underlying results, run `python3 dashboard/refresh.py` for the overview, comparison tables and browser model. For the station archive, use the Phase 4B environment and inputs and run `python3 dashboard/refresh_forecasts.py` from the repository root.
 
 The main benchmark trains on 2015–2018, selects settings on 2019, then refits through 2019 for the January–June 2020 test. On 391,681 test station-hours, XGBoost achieved a mean absolute error of **19.84 µg/m³**, compared with **22.92 µg/m³** for persistence, which forecasts the current concentration for the same hour tomorrow. The efficiency experiment uses a training-only fit so its test scores answer a different question. [Validation and test metrics](phase_4_-additional_analysis/B_data_prediction_visualization/results/metrics.csv)
 

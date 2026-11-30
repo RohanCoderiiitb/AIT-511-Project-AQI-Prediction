@@ -124,12 +124,73 @@ el('predict').onsubmit=e=>{
     el('result').innerHTML='<strong>'+value.toFixed(1)+'</strong> µg/m³<p>'+el('method').value+' · t + 24 h</p><p>'+(value>trained.threshold?'Above':'At or below')+' the project warning threshold of '+trained.threshold+' µg/m³.</p>';
   }catch(error){el('result').textContent=error instanceof SyntaxError?'Enter a valid JSON object containing one feature row.':error.message;}
 };
-const pages={overview:['Air quality overview','Explore historical pollution patterns across India’s monitoring network.'],forecast:['Forecast lab','Explore 24-hour PM2.5 predictions with the project’s trained model and baseline.'],models:['Model comparison','Compare prediction errors and warning performance on held-out data.']};
+const forecastDays = Object.create(null);
+const stationSelect = el('station'), dateSelect = el('forecastDate'), modelSelect = el('archiveModel');
+const stationLoads = new Map();
+for (const [id, city] of Object.entries(forecastArchive.stations).sort((a,b)=>a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))) {
+  stationSelect.add(new Option(city+' · '+id, id));
+}
+forecastArchive.models.forEach(name=>modelSelect.add(new Option(name, name)));
+
+function loadStation(id) {
+  if (!stationLoads.has(id)) {
+    const script = document.createElement('script');
+    script.src = 'forecasts/'+encodeURIComponent(id)+'.js';
+    stationLoads.set(id, new Promise((resolve, reject)=>{
+      script.onload = resolve;
+      script.onerror = ()=>{stationLoads.delete(id); reject(new Error('Could not load the station archive.'));};
+      document.head.append(script);
+    }));
+  }
+  return stationLoads.get(id);
+}
+async function changeStation() {
+  const id = stationSelect.value, previous = dateSelect.value;
+  resetResult();
+  dateSelect.replaceChildren(new Option('Loading dates…', ''));
+  dateSelect.disabled = el('viewForecast').disabled = true;
+  try {
+    await loadStation(id);
+    if (id !== stationSelect.value) return;
+    const days = Object.keys(forecastDays[id]).sort().reverse();
+    dateSelect.replaceChildren(...days.map(day=>new Option(day, day)));
+    if (days.includes(previous)) dateSelect.value = previous;
+    dateSelect.disabled = el('viewForecast').disabled = false;
+  } catch (error) {
+    if (id !== stationSelect.value) return;
+    dateSelect.replaceChildren(new Option('Unavailable', ''));
+    el('result').textContent = error.message;
+  }
+}
+function pm25Band(value) {
+  const limits = [30, 60, 90, 120, 250];
+  const labels = ['Good', 'Satisfactory', 'Moderate', 'Poor', 'Very poor', 'Severe'];
+  return labels[limits.filter(limit=>value > limit).length];
+}
+stationSelect.onchange = changeStation;
+dateSelect.onchange = modelSelect.onchange = resetResult;
+el('archiveForm').onsubmit = event=>{
+  event.preventDefault();
+  const id = stationSelect.value, day = dateSelect.value;
+  const mean = forecastDays[id][day][modelSelect.selectedIndex];
+  const reading = document.createElement('strong');
+  reading.textContent = mean.toFixed(1);
+  const category = document.createElement('p');
+  category.textContent = 'PM2.5 AQI category · '+pm25Band(mean);
+  const context = document.createElement('p');
+  context.textContent = forecastArchive.stations[id]+' · '+id+' · '+day+' IST · '+modelSelect.value;
+  const note = document.createElement('p');
+  note.className = 'caption';
+  note.textContent = 'Category uses the predicted daily mean PM2.5. Overall station AQI can be higher due to other pollutants.';
+  el('result').replaceChildren(reading, ' µg/m³ daily mean', category, context, note);
+};
+const pages={overview:['Air quality overview','Explore historical pollution patterns across India’s monitoring network.'],forecast:['Forecast lab','Explore archived daily PM2.5 forecasts by station, date and model.'],models:['Model comparison','Compare prediction errors and warning performance on held-out data.']};
 function route(){
   const key=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'overview';
   Object.keys(pages).forEach(k=>el(k).hidden=k!==key);el('filters').hidden=key!=='overview';
   [el('title').textContent,el('subtitle').textContent]=pages[key];document.title=pages[key][0]+' · Air Atlas';
   document.querySelectorAll('nav a').forEach(a=>{const active=a.hash==='#'+key;a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if(key==='forecast' && !dateSelect.options.length)changeStation();
   if(key==='overview')overview();if(key==='models')benchmarks();
 }
 window.addEventListener('hashchange',route);changeMethod();route();
